@@ -1,0 +1,407 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   SKEUOMORPHIC DESIGN TOKENS & TEXTURES — ماراثون كتابنا
+   Palette: Deep Maroon (#5C162E), Antique Gold (#D4AF37),
+            Warm Parchment (#F5EFE6), Rich Walnut Brown (#3E2723)
+   ========================================================================== */
+
+:root {
+  --bg-canvas: #ebe2d3;
+  --bg-parchment: #f5efe6;
+  --bg-parchment-deep: #e8dcc8;
+  --bg-wood: #3e2723;
+  --bg-wood-light: #563832;
+  --bg-maroon: #5c162e;
+  --bg-maroon-dark: #410e1f;
+  --gold-base: #d4af37;
+  --gold-bright: #f2d56f;
+  --gold-deep: #9c7a1a;
+  --text-primary: #2d1b15;
+  --text-secondary: #5a3e35;
+  --text-muted: #7c6055;
+  --border-carved: #c9b596;
+  --shadow-ambient: rgba(45, 25, 18, 0.28);
+  --highlight-top: rgba(255, 252, 245, 0.85);
+}
+
+html.dark {
+  --bg-canvas: #130b0e;
+  --bg-parchment: #24161b;
+  --bg-parchment-deep: #1b0f13;
+  --bg-wood: #2a1815;
+  --bg-wood-light: #3b231f;
+  --bg-maroon: #6d1b38;
+  --bg-maroon-dark: #430e20;
+  --gold-base: #e0bd4c;
+  --gold-bright: #fae084;
+  --gold-deep: #9e7d1f;
+  --text-primary: #f5ebd9;
+  --text-secondary: #d7c3ae;
+  --text-muted: #a68c7d;
+  --border-carved: #4c332d;
+  --shadow-ambient: rgba(0, 0, 0, 0.65);
+  --highlight-top: rgba(255, 224, 150, 0.14);
+}
+
+/* Base typography & directional font stacks */
+html[dir="rtl"] body {
+  font-family: "Cairo", "IBM Plex Sans Arabic", sans-serif;
+}
+
+html[dir="ltr"] body {
+  font-family: "Plus Jakarta Sans", "Inter", "Cairo", sans-serif;
+}
+
+.font-scripture {
+  font-family: "Amiri", "Cairo", serif;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(212, 175, 55, 0.1) 0%, transparent 42%),
+    radial-gradient(circle at 82% 88%, rgba(92, 22, 46, 0.12) 0%, transparent 45%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(62, 39, 35, 0.025) 0px,
+      rgba(62, 39, 35, 0.025) 1px,
+      transparent 1px,
+      transparent 6px
+    );
+  min-height: 100vh;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+html.dark body {
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(212, 175, 55, 0.08) 0%, transparent 45%),
+    radial-gradient(circle at 80% 90%, rgba(109, 27, 56, 0.22) 0%, transparent 50%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(0, 0, 0, 0.18) 0px,
+      rgba(0, 0, 0, 0.18) 1px,
+      transparent 1px,
+      transparent 6px
+    );
+}
+
+/* ==========================================================================
+   TACTILE SKEUOMORPHIC SURFACES
+   ========================================================================== */
+
+.skeuo-parchment {
+  background: linear-gradient(165deg, #fbf7ef 0%, #f3eadb 55%, #e8dcc6 100%);
+  border: 1px solid #cbb692;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -3px 8px rgba(139, 108, 70, 0.16),
+    0 8px 20px -4px rgba(62, 39, 35, 0.22),
+    0 2px 6px rgba(62, 39, 35, 0.12);
+}
+
+html.dark .skeuo-parchment {
+  background: linear-gradient(165deg, #2b1b20 0%, #221419 55%, #190e12 100%);
+  border: 1px solid #4c332d;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 215, 130, 0.15),
+    inset 0 -4px 10px rgba(0, 0, 0, 0.45),
+    0 12px 26px -4px rgba(0, 0, 0, 0.65),
+    0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.skeuo-leather {
+  background:
+    radial-gradient(circle at 25% 20%, rgba(255, 255, 255, 0.08) 0%, transparent 55%),
+    linear-gradient(175deg, #4f322c 0%, #3e2723 50%, #2c1a17 100%);
+  border: 1px solid #6b463d;
+  color: #f8efe2;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 195, 0.24),
+    inset 0 -4px 10px rgba(0, 0, 0, 0.5),
+    0 10px 24px -4px rgba(20, 10, 8, 0.48);
+}
+
+html.dark .skeuo-leather {
+  background:
+    radial-gradient(circle at 25% 20%, rgba(212, 175, 55, 0.09) 0%, transparent 55%),
+    linear-gradient(175deg, #3c241f 0%, #2b1915 50%, #1d100d 100%);
+  border: 1px solid #5a3a32;
+}
+
+.skeuo-maroon-panel {
+  background:
+    radial-gradient(circle at 18% 15%, rgba(255, 215, 130, 0.12) 0%, transparent 50%),
+    linear-gradient(165deg, #741e3b 0%, #5c162e 55%, #410e1f 100%);
+  border: 1px solid #8c2a4b;
+  color: #fdf6e9;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 230, 180, 0.28),
+    inset 0 -4px 10px rgba(28, 4, 12, 0.55),
+    0 10px 24px -5px rgba(45, 10, 22, 0.5);
+}
+
+.skeuo-brass {
+  background: linear-gradient(145deg, #f3da84 0%, #d4af37 42%, #b58d1e 85%, #8d6b10 100%);
+  border: 1px solid #f7e39c;
+  color: #2c1a0e;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.78),
+    inset 0 -2px 4px rgba(104, 74, 8, 0.55),
+    0 6px 14px rgba(45, 28, 8, 0.32);
+}
+
+.skeuo-inset {
+  background: #e6dac5;
+  border: 1px solid #bfa784;
+  box-shadow:
+    inset 0 3px 7px rgba(62, 39, 35, 0.22),
+    inset 0 1px 2px rgba(62, 39, 35, 0.16),
+    0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+html.dark .skeuo-inset {
+  background: #140b0e;
+  border: 1px solid #3d2823;
+  box-shadow:
+    inset 0 3px 8px rgba(0, 0, 0, 0.72),
+    0 1px 0 rgba(255, 215, 130, 0.08);
+}
+
+.skeuo-stitched {
+  position: relative;
+}
+
+.skeuo-stitched::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1px dashed rgba(212, 175, 55, 0.42);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   3D BEVELED BUTTONS (Physically depress on click)
+   ========================================================================== */
+
+.skeuo-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  border-radius: 0.85rem;
+  transition: transform 90ms ease, box-shadow 90ms ease, filter 150ms ease;
+  cursor: pointer;
+  user-select: none;
+}
+
+.skeuo-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
+.skeuo-btn-maroon {
+  background: linear-gradient(180deg, #7d2241 0%, #5c162e 60%, #440e21 100%);
+  color: #fdf6e9;
+  border: 1px solid #8f2d4f;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 230, 190, 0.35),
+    inset 0 -2px 0 rgba(30, 5, 13, 0.5),
+    0 4px 0 #310917,
+    0 7px 14px rgba(45, 10, 22, 0.4);
+}
+
+.skeuo-btn-maroon:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.skeuo-btn-maroon:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 2px 4px rgba(20, 4, 9, 0.65),
+    0 1px 0 #310917,
+    0 2px 5px rgba(45, 10, 22, 0.35);
+}
+
+.skeuo-btn-gold {
+  background: linear-gradient(180deg, #f3da82 0%, #d4af37 58%, #b38b1a 100%);
+  color: #2d1a0b;
+  border: 1px solid #fae8a5;
+  text-shadow: 0 1px 0 rgba(255, 248, 210, 0.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -2px 0 rgba(126, 92, 11, 0.45),
+    0 4px 0 #82610c,
+    0 7px 14px rgba(62, 39, 35, 0.32);
+}
+
+.skeuo-btn-gold:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.skeuo-btn-gold:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 2px 4px rgba(105, 76, 8, 0.5),
+    0 1px 0 #82610c,
+    0 2px 5px rgba(62, 39, 35, 0.25);
+}
+
+.skeuo-btn-wood {
+  background: linear-gradient(180deg, #5b3b34 0%, #3e2723 62%, #2b1916 100%);
+  color: #f5ebd9;
+  border: 1px solid #754e45;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 180, 0.25),
+    0 4px 0 #1f110f,
+    0 7px 14px rgba(25, 14, 11, 0.4);
+}
+
+.skeuo-btn-wood:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.skeuo-btn-wood:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.6),
+    0 1px 0 #1f110f,
+    0 2px 4px rgba(25, 14, 11, 0.3);
+}
+
+.skeuo-btn-parchment {
+  background: linear-gradient(180deg, #fffcf6 0%, #f1e6d2 62%, #e1d0b3 100%);
+  color: #3e2723;
+  border: 1px solid #c9b28d;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 4px 0 #b89f78,
+    0 6px 12px rgba(62, 39, 35, 0.2);
+}
+
+.skeuo-btn-parchment:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 2px 4px rgba(120, 92, 58, 0.3),
+    0 1px 0 #b89f78,
+    0 2px 4px rgba(62, 39, 35, 0.16);
+}
+
+html.dark .skeuo-btn-parchment {
+  background: linear-gradient(180deg, #3a242b 0%, #2b1a20 62%, #1f1216 100%);
+  color: #f5ebd9;
+  border: 1px solid #593b35;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 215, 130, 0.15),
+    0 4px 0 #140a0d,
+    0 6px 14px rgba(0, 0, 0, 0.5);
+}
+
+html.dark .skeuo-btn-parchment:active:not(:disabled) {
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.65),
+    0 1px 0 #140a0d;
+}
+
+/* ==========================================================================
+   EMBOSSED TYPOGRAPHY & WAX SEALS & MEDALLIONS
+   ========================================================================== */
+
+.skeuo-emboss-light {
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.78), 0 -1px 0 rgba(62, 39, 35, 0.18);
+}
+
+html.dark .skeuo-emboss-light {
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85), 0 0 12px rgba(212, 175, 55, 0.22);
+}
+
+.skeuo-emboss-gold {
+  background: linear-gradient(180deg, #fff1b8 0%, #e6be4c 52%, #a87e12 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 2px rgba(25, 10, 5, 0.6));
+}
+
+.skeuo-wax-seal {
+  background: radial-gradient(circle at 32% 28%, #a6264d 0%, #6d1430 58%, #470a1d 100%);
+  border: 2px solid #d4af37;
+  box-shadow:
+    inset 0 2px 4px rgba(255, 190, 200, 0.35),
+    inset 0 -3px 6px rgba(30, 3, 12, 0.75),
+    0 5px 12px rgba(45, 10, 20, 0.45);
+}
+
+.skeuo-coin {
+  background: radial-gradient(circle at 30% 25%, #fff3b0 0%, #e5be48 45%, #a57d15 88%, #795708 100%);
+  border: 2px solid #fae392;
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.9),
+    inset 0 -2px 4px rgba(102, 71, 6, 0.6),
+    0 3px 8px rgba(45, 28, 6, 0.35);
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-parchment-deep);
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #7c5649, #5c162e);
+  border-radius: 9999px;
+  border: 2px solid var(--bg-parchment-deep);
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes pulseBrass {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.55), 0 6px 14px rgba(45, 25, 15, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 9px rgba(212, 175, 55, 0), 0 8px 18px rgba(45, 25, 15, 0.45);
+  }
+}
+
+@keyframes chestShake {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  20% { transform: rotate(-3deg) scale(1.03); }
+  40% { transform: rotate(3deg) scale(1.05); }
+  60% { transform: rotate(-2deg) scale(1.03); }
+  80% { transform: rotate(2deg) scale(1.01); }
+}
+
+.animate-float-slow {
+  animation: floatSlow 3.4s ease-in-out infinite;
+}
+
+.animate-pulse-brass {
+  animation: pulseBrass 2.2s infinite;
+}
+
+.animate-chest-shake {
+  animation: chestShake 0.45s ease-in-out;
+}
