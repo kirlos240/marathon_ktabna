@@ -265,6 +265,35 @@ export interface StatLabelsConfig {
   consistencyEn: string;
 }
 
+export type AdminPermissionKey =
+  | 'schedule'
+  | 'stages'
+  | 'customization'
+  | 'teams'
+  | 'players'
+  | 'branding';
+
+export type AdminPermissions = Record<AdminPermissionKey, boolean>;
+
+export interface SubAdminAccount {
+  id: string;
+  linkedUserId?: string;
+  displayName: string;
+  username: string;
+  password: string;
+  active: boolean;
+  permissions: AdminPermissions;
+  createdAt: string;
+}
+
+export interface AdminSession {
+  isPrimary: boolean;
+  adminId: string;
+  displayName: string;
+  username: string;
+  permissions: AdminPermissions;
+}
+
 export interface AppConfig {
   marathonStartDate: string; // Default '2026-11-25'
   adminUsername: string;
@@ -274,6 +303,7 @@ export interface AppConfig {
   unlockAllOverride: boolean;
   ranks: RankConfig[];
   statLabels: StatLabelsConfig;
+  subAdmins: SubAdminAccount[];
 }
 
 export type ChestOutcomeType = 'light' | 'empty' | 'darkness';

@@ -13,6 +13,7 @@ create table if not exists public.app_config (
   unlock_all_override boolean not null default false,
   rank_names jsonb not null default '[]'::jsonb,
   stat_names jsonb not null default '{}'::jsonb,
+  sub_admins jsonb not null default '[]'::jsonb,
   updated_at timestamptz not null default now()
 );
 
@@ -210,6 +211,7 @@ using (bucket_id = 'marathon-assets');
 -- Explicit Postgres table & schema grants for anon / authenticated roles
 alter table public.users add column if not exists approval_status text not null default 'approved';
 alter table public.app_config add column if not exists admin_username text not null default 'kirlos';
+alter table public.app_config add column if not exists sub_admins jsonb not null default '[]'::jsonb;
 grant usage on schema public to anon, authenticated;
 grant all on all tables in schema public to anon, authenticated;
 grant all on all sequences in schema public to anon, authenticated;

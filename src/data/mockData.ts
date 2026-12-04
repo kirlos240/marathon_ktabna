@@ -41,6 +41,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     consistencyAr: 'الثبات',
     consistencyEn: 'Consistency',
   },
+  subAdmins: [],
 };
 
 export const TEAMS: Team[] = [

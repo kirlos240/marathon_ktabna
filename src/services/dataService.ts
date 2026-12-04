@@ -13,6 +13,8 @@ import {
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 import {
   AdminMessage,
+  AdminPermissions,
+  AdminSession,
   AppConfig,
   ApprovalStatus,
   ChestOutcomeType,
@@ -26,6 +28,7 @@ import {
   Stage,
   StageVisibilityMode,
   StoreItem,
+  SubAdminAccount,
   TaskItem,
   Team,
   TeamChatMessage,
@@ -252,6 +255,7 @@ export const dataService = {
           ranks: Array.isArray(d.rank_names) && d.rank_names.length ? d.rank_names : current.ranks,
           statLabels:
             d.stat_names && Object.keys(d.stat_names).length ? d.stat_names : current.statLabels,
+          subAdmins: Array.isArray(d.sub_admins) ? d.sub_admins : current.subAdmins,
         });
       }
 
@@ -416,6 +420,7 @@ export const dataService = {
         unlock_all_override: cfg.unlockAllOverride,
         rank_names: cfg.ranks,
         stat_names: cfg.statLabels,
+        sub_admins: cfg.subAdmins,
       });
 
       await supabase.from('teams').upsert(
@@ -542,22 +547,57 @@ export const dataService = {
       safeWrite(KEYS.CONFIG, DEFAULT_APP_CONFIG);
       return DEFAULT_APP_CONFIG;
     }
-    return { ...DEFAULT_APP_CONFIG, ...cfg };
+    return {
+      ...DEFAULT_APP_CONFIG,
+      ...cfg,
+      subAdmins: Array.isArray(cfg.subAdmins) ? cfg.subAdmins : [],
+    };
   },
-  verifyAdminCredentials(username: string, password: string): boolean {
+  authenticateAdmin(username: string, password: string): AdminSession | null {
     const cfg = this.getConfig();
     const u = username.trim().toLowerCase();
     const p = password;
-    if (!u || !p) return false;
+    if (!u || !p) return null;
 
-    const matchesConfig =
-      u === cfg.adminUsername.trim().toLowerCase() && p === cfg.adminPassword;
+    const allPermissions: AdminPermissions = {
+      schedule: true,
+      stages: true,
+      customization: true,
+      teams: true,
+      players: true,
+      branding: true,
+    };
 
     const envUser = (import.meta.env.VITE_ADMIN_USERNAME as string | undefined) || 'kirlos';
     const envPass = (import.meta.env.VITE_ADMIN_PASSWORD as string | undefined) || 'ADMIN43';
     const matchesOwner = u === envUser.trim().toLowerCase() && p === envPass;
+    const matchesPrimaryConfig =
+      u === cfg.adminUsername.trim().toLowerCase() && p === cfg.adminPassword;
 
-    return matchesConfig || matchesOwner;
+    if (matchesOwner || matchesPrimaryConfig) {
+      return {
+        isPrimary: true,
+        adminId: 'primary-owner',
+        displayName: cfg.adminUsername || envUser,
+        username: u,
+        permissions: allPermissions,
+      };
+    }
+
+    const sub = cfg.subAdmins.find(
+      (s) => s.active && s.username.trim().toLowerCase() === u && s.password === p
+    );
+    if (sub) {
+      return {
+        isPrimary: false,
+        adminId: sub.id,
+        displayName: sub.displayName,
+        username: sub.username,
+        permissions: sub.permissions,
+      };
+    }
+
+    return null;
   },
   saveConfig(cfg: AppConfig): AppConfig {
     safeWrite(KEYS.CONFIG, cfg);
@@ -572,9 +612,63 @@ export const dataService = {
         unlock_all_override: cfg.unlockAllOverride,
         rank_names: cfg.ranks,
         stat_names: cfg.statLabels,
+        sub_admins: cfg.subAdmins,
       });
     }
     return cfg;
+  },
+  addOrPromoteSubAdmin(payload: {
+    linkedUserId?: string;
+    displayName: string;
+    username: string;
+    password: string;
+    permissions: AdminPermissions;
+  }): { config: AppConfig; error?: string } {
+    const cfg = this.getConfig();
+    const uname = payload.username.trim().toLowerCase();
+    if (!uname || payload.password.trim().length < 4 || !payload.displayName.trim()) {
+      return { config: cfg, error: 'INVALID_FIELDS' };
+    }
+    if (
+      uname === cfg.adminUsername.trim().toLowerCase() ||
+      cfg.subAdmins.some((s) => s.username.trim().toLowerCase() === uname)
+    ) {
+      return { config: cfg, error: 'USERNAME_TAKEN' };
+    }
+    const newSub: SubAdminAccount = {
+      id: `subadmin-${Date.now()}`,
+      linkedUserId: payload.linkedUserId,
+      displayName: payload.displayName.trim(),
+      username: payload.username.trim(),
+      password: payload.password.trim(),
+      active: true,
+      permissions: payload.permissions,
+      createdAt: new Date().toISOString(),
+    };
+    if (payload.linkedUserId) {
+      this.adminAdjustUser(payload.linkedUserId, { role: 'admin', approvalStatus: 'approved' });
+    }
+    const updated = this.saveConfig({
+      ...cfg,
+      subAdmins: [newSub, ...cfg.subAdmins],
+    });
+    return { config: updated };
+  },
+  updateSubAdmin(subId: string, patch: Partial<SubAdminAccount>): AppConfig {
+    const cfg = this.getConfig();
+    const nextSubs = cfg.subAdmins.map((s) => (s.id === subId ? { ...s, ...patch } : s));
+    return this.saveConfig({ ...cfg, subAdmins: nextSubs });
+  },
+  removeSubAdmin(subId: string): AppConfig {
+    const cfg = this.getConfig();
+    const target = cfg.subAdmins.find((s) => s.id === subId);
+    if (target?.linkedUserId) {
+      this.adminAdjustUser(target.linkedUserId, { role: 'player' });
+    }
+    return this.saveConfig({
+      ...cfg,
+      subAdmins: cfg.subAdmins.filter((s) => s.id !== subId),
+    });
   },
 
   // Asset Upload (Supabase Storage or local DataURL fallback)

@@ -31,6 +31,9 @@ import { useApp } from '../contexts/AppContext';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
 import { dataService } from '../services/dataService';
 import {
+  AdminPermissionKey,
+  AdminPermissions,
+  AdminSession,
   QuizQuestion,
   Stage,
   StageVisibilityMode,
@@ -40,20 +43,52 @@ import {
 } from '../types/models';
 import { getScheduledDateStr } from '../utils/dateEngine';
 
-type AdminTab = 'schedule' | 'stages' | 'customization' | 'teams' | 'players';
+type AdminTab = 'schedule' | 'stages' | 'customization' | 'teams' | 'players' | 'admins';
+
+const ADMIN_SESSION_KEY = 'mk_admin_session_obj_v1';
+
+const PERMISSION_META: Array<{ key: AdminPermissionKey; labelAr: string; labelEn: string }> = [
+  { key: 'schedule', labelAr: 'الجدول وفتح المراحل', labelEn: 'Schedule & Unlocking' },
+  { key: 'stages', labelAr: 'المراحل والأصحاحات والأسئلة', labelEn: 'Stages, Chapters & Quiz' },
+  { key: 'customization', labelAr: 'الرتب والمتجر والكوبونات', labelEn: 'Ranks, Store & Coupons' },
+  { key: 'teams', labelAr: 'الفرق والدردشة', labelEn: 'Teams & Chat' },
+  { key: 'players', labelAr: 'موافقة وحذف المتسابقين والمراجعة', labelEn: 'Approvals, Players & Inbox' },
+  { key: 'branding', labelAr: 'الشعار والخلفية', labelEn: 'Logo & Background' },
+];
+
+const DEFAULT_SUB_PERMS: AdminPermissions = {
+  schedule: false,
+  stages: true,
+  customization: false,
+  teams: true,
+  players: true,
+  branding: false,
+};
 
 export const AdminPage: React.FC = () => {
   const { config, setConfig, stages, refreshStages, lang, t, messages, refreshMessages } =
     useApp();
 
-  const [authorized, setAuthorized] = useState(
-    () => sessionStorage.getItem('mk_admin_session_v1') === '1'
-  );
+  const [session, setSession] = useState<AdminSession | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(ADMIN_SESSION_KEY);
+      return raw ? (JSON.parse(raw) as AdminSession) : null;
+    } catch {
+      return null;
+    }
+  });
   const [usernameInput, setUsernameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [gateError, setGateError] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>('schedule');
   const [toast, setToast] = useState<string | null>(null);
+
+  // Co-Admin Manager state (Primary Admin only)
+  const [selectedPromoteUserId, setSelectedPromoteUserId] = useState('');
+  const [subDisplayName, setSubDisplayName] = useState('');
+  const [subUsername, setSubUsername] = useState('');
+  const [subPassword, setSubPassword] = useState('');
+  const [subPerms, setSubPerms] = useState<AdminPermissions>(DEFAULT_SUB_PERMS);
 
   // Schedule & Global Controls state
   const [newAdminUser, setNewAdminUser] = useState(config.adminUsername);
@@ -104,18 +139,33 @@ export const AdminPage: React.FC = () => {
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
-    if (dataService.verifyAdminCredentials(usernameInput, passwordInput)) {
-      sessionStorage.setItem('mk_admin_session_v1', '1');
-      setAuthorized(true);
+    const authSession = dataService.authenticateAdmin(usernameInput, passwordInput);
+    if (authSession) {
+      sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(authSession));
+      setSession(authSession);
       setGateError(false);
+      // Select first permitted tab automatically
+      const order: Array<'schedule' | 'stages' | 'customization' | 'teams' | 'players'> = [
+        'schedule',
+        'stages',
+        'customization',
+        'teams',
+        'players',
+      ];
+      const firstPermitted = order.find((k) =>
+        k === 'schedule'
+          ? authSession.permissions.schedule || authSession.permissions.branding
+          : authSession.permissions[k]
+      );
+      if (firstPermitted) setActiveTab(firstPermitted);
     } else {
       setGateError(true);
     }
   };
 
   const handleAdminLogout = () => {
-    sessionStorage.removeItem('mk_admin_session_v1');
-    setAuthorized(false);
+    sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    setSession(null);
     setUsernameInput('');
     setPasswordInput('');
   };
@@ -286,7 +336,15 @@ export const AdminPage: React.FC = () => {
     }
   };
 
-  if (!authorized) {
+  // Live-resolve permissions in case Main Admin updated a Co-Admin while logged in
+  const activeSub =
+    session && !session.isPrimary
+      ? config.subAdmins.find((s) => s.id === session.adminId && s.active)
+      : null;
+
+  const isSessionValid = Boolean(session && (session.isPrimary || activeSub));
+
+  if (!isSessionValid || !session) {
     return (
       <main className="mx-auto max-w-md px-4 py-12">
         <div className="skeuo-parchment skeuo-stitched rounded-[2rem] p-7 text-center space-y-5">
@@ -342,27 +400,77 @@ export const AdminPage: React.FC = () => {
     );
   }
 
+  const effectivePerms: AdminPermissions = session.isPrimary
+    ? {
+        schedule: true,
+        stages: true,
+        customization: true,
+        teams: true,
+        players: true,
+        branding: true,
+      }
+    : activeSub!.permissions;
+
   const pendingUsers = users.filter((u) => u.approvalStatus === 'pending');
 
-  const adminTabs: Array<{
+  const allAdminTabs: Array<{
     id: AdminTab;
     labelAr: string;
     labelEn: string;
     icon: React.FC<{ className?: string }>;
     badge?: number;
+    allowed: boolean;
   }> = [
-    { id: 'schedule', labelAr: 'الجدول والتحكم', labelEn: 'Schedule & Controls', icon: Calendar },
-    { id: 'stages', labelAr: 'المراحل والأصحاحات', labelEn: 'Stages & Chapters', icon: BookOpen },
-    { id: 'customization', labelAr: 'الرتب والمتجر', labelEn: 'Ranks & Store', icon: ShoppingBag },
-    { id: 'teams', labelAr: 'الفرق والدردشة', labelEn: 'Teams & Chat', icon: MessageCircle },
+    {
+      id: 'schedule',
+      labelAr: 'الجدول والتحكم',
+      labelEn: 'Schedule & Controls',
+      icon: Calendar,
+      allowed: effectivePerms.schedule || effectivePerms.branding || session.isPrimary,
+    },
+    {
+      id: 'stages',
+      labelAr: 'المراحل والأصحاحات',
+      labelEn: 'Stages & Chapters',
+      icon: BookOpen,
+      allowed: effectivePerms.stages,
+    },
+    {
+      id: 'customization',
+      labelAr: 'الرتب والمتجر',
+      labelEn: 'Ranks & Store',
+      icon: ShoppingBag,
+      allowed: effectivePerms.customization,
+    },
+    {
+      id: 'teams',
+      labelAr: 'الفرق والدردشة',
+      labelEn: 'Teams & Chat',
+      icon: MessageCircle,
+      allowed: effectivePerms.teams,
+    },
     {
       id: 'players',
       labelAr: 'الموافقات والمراجعة',
       labelEn: 'Approvals & Review',
       icon: Users,
       badge: pendingUsers.length,
+      allowed: effectivePerms.players,
+    },
+    {
+      id: 'admins',
+      labelAr: 'الأدمن والصلاحيات',
+      labelEn: 'Co-Admins & Perms',
+      icon: Shield,
+      badge: config.subAdmins.length,
+      allowed: session.isPrimary,
     },
   ];
+
+  const adminTabs = allAdminTabs.filter((tb) => tb.allowed);
+  const currentTab: AdminTab = adminTabs.some((tb) => tb.id === activeTab)
+    ? activeTab
+    : adminTabs[0]?.id || 'schedule';
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-6 space-y-6">
@@ -373,7 +481,16 @@ export const AdminPage: React.FC = () => {
             <Shield className="w-6 h-6 text-[#2C1A0E]" />
           </div>
           <div>
-            <h1 className="text-xl font-black text-[#FAE084]">{t.adminGateTitle}</h1>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl font-black text-[#FAE084]">{t.adminGateTitle}</h1>
+              <span className="skeuo-brass px-2.5 py-0.5 rounded-full text-[10px] font-black">
+                {session.isPrimary
+                  ? lang === 'ar'
+                    ? 'الأدمن الأساسي'
+                    : 'Primary Admin'
+                  : `${lang === 'ar' ? 'أدمن مساعد:' : 'Co-Admin:'} ${session.displayName}`}
+              </span>
+            </div>
             <p className="text-xs text-[#E8DCC8]">
               {isSupabaseConfigured
                 ? lang === 'ar'
@@ -387,41 +504,47 @@ export const AdminPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setNewStageModalOpen(true)}
-            className="skeuo-btn skeuo-btn-gold px-3.5 py-2 text-xs"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{lang === 'ar' ? 'إضافة مرحلة جديدة' : 'Add New Stage'}</span>
-          </button>
+          {effectivePerms.stages && (
+            <button
+              type="button"
+              onClick={() => setNewStageModalOpen(true)}
+              className="skeuo-btn skeuo-btn-gold px-3.5 py-2 text-xs"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{lang === 'ar' ? 'إضافة مرحلة جديدة' : 'Add New Stage'}</span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => {
-              dataService.openAllPassedDays(config.marathonStartDate);
-              refreshStages();
-              showToast(lang === 'ar' ? 'تم فتح كل الأيام الماضية' : 'Opened all passed days');
-            }}
-            className="skeuo-btn skeuo-btn-parchment px-3.5 py-2 text-xs"
-          >
-            <Unlock className="w-3.5 h-3.5 text-[#5C162E]" />
-            <span>{lang === 'ar' ? 'فتح الأيام الماضية' : 'Open Passed Days'}</span>
-          </button>
+          {effectivePerms.schedule && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  dataService.openAllPassedDays(config.marathonStartDate);
+                  refreshStages();
+                  showToast(lang === 'ar' ? 'تم فتح كل الأيام الماضية' : 'Opened all passed days');
+                }}
+                className="skeuo-btn skeuo-btn-parchment px-3.5 py-2 text-xs"
+              >
+                <Unlock className="w-3.5 h-3.5 text-[#5C162E]" />
+                <span>{lang === 'ar' ? 'فتح الأيام الماضية' : 'Open Passed Days'}</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              dataService.unlockAll43Stages();
-              setConfig({ ...config, unlockAllOverride: true });
-              refreshStages();
-              showToast(lang === 'ar' ? 'تم فتح كل المراحل' : 'Unlocked all stages');
-            }}
-            className="skeuo-btn skeuo-btn-parchment px-3.5 py-2 text-xs"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-[#5C162E]" />
-            <span>{lang === 'ar' ? 'فتح كل المراحل' : 'Unlock All Stages'}</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => {
+                  dataService.unlockAll43Stages();
+                  setConfig({ ...config, unlockAllOverride: true });
+                  refreshStages();
+                  showToast(lang === 'ar' ? 'تم فتح كل المراحل' : 'Unlocked all stages');
+                }}
+                className="skeuo-btn skeuo-btn-parchment px-3.5 py-2 text-xs"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#5C162E]" />
+                <span>{lang === 'ar' ? 'فتح كل المراحل' : 'Unlock All Stages'}</span>
+              </button>
+            </>
+          )}
 
           <button
             type="button"
@@ -444,7 +567,7 @@ export const AdminPage: React.FC = () => {
       <div className="skeuo-inset rounded-2xl p-1.5 flex flex-wrap gap-1.5">
         {adminTabs.map((tab) => {
           const Icon = tab.icon;
-          const active = activeTab === tab.id;
+          const active = currentTab === tab.id;
           return (
             <button
               key={tab.id}
@@ -467,7 +590,7 @@ export const AdminPage: React.FC = () => {
       </div>
 
       {/* TAB 1: SCHEDULE & GLOBAL CONTROLS */}
-      {activeTab === 'schedule' && (
+      {currentTab === 'schedule' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4">
@@ -492,57 +615,59 @@ export const AdminPage: React.FC = () => {
                   />
                 </div>
 
-                <div>
-                  <label className="block font-extrabold mb-1">
-                    {lang === 'ar'
-                      ? 'تغيير اسم مستخدم وكلمة مرور الأدمن'
-                      : 'Admin Username & Password'}
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
-                    <input
-                      type="text"
-                      dir="ltr"
-                      value={newAdminUser}
-                      onChange={(e) => setNewAdminUser(e.target.value)}
-                      placeholder="Username"
-                      className="skeuo-inset rounded-xl px-3 py-2 font-bold outline-none"
-                    />
-                    <input
-                      type="password"
-                      dir="ltr"
-                      value={newAdminPass}
-                      onChange={(e) => setNewAdminPass(e.target.value)}
-                      placeholder="Password"
-                      className="skeuo-inset rounded-xl px-3 py-2 font-bold outline-none"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] text-[#7C6055] dark:text-[#D7C3AE]">
+                {session.isPrimary && (
+                  <div>
+                    <label className="block font-extrabold mb-1">
                       {lang === 'ar'
-                        ? 'حساب المالك الأساسي (.env) يظل مفتوحاً دائماً لحمايتك.'
-                        : 'Master Owner credentials in .env always remain valid.'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (newAdminUser.trim().length < 3 || newAdminPass.trim().length < 4) return;
-                        setConfig({
-                          ...config,
-                          adminUsername: newAdminUser.trim(),
-                          adminPassword: newAdminPass.trim(),
-                        });
-                        showToast(
-                          lang === 'ar'
-                            ? 'تم حفظ بيانات دخول الأدمن'
-                            : 'Admin credentials saved'
-                        );
-                      }}
-                      className="skeuo-btn skeuo-btn-gold px-4 py-2 text-xs shrink-0"
-                    >
-                      {lang === 'ar' ? 'حفظ' : 'Save'}
-                    </button>
+                        ? 'تغيير اسم مستخدم وكلمة مرور الأدمن الأساسي'
+                        : 'Primary Admin Username & Password'}
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={newAdminUser}
+                        onChange={(e) => setNewAdminUser(e.target.value)}
+                        placeholder="Username"
+                        className="skeuo-inset rounded-xl px-3 py-2 font-bold outline-none"
+                      />
+                      <input
+                        type="password"
+                        dir="ltr"
+                        value={newAdminPass}
+                        onChange={(e) => setNewAdminPass(e.target.value)}
+                        placeholder="Password"
+                        className="skeuo-inset rounded-xl px-3 py-2 font-bold outline-none"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-[#7C6055] dark:text-[#D7C3AE]">
+                        {lang === 'ar'
+                          ? 'حساب المالك الأساسي (.env) يظل مفتوحاً دائماً لحمايتك.'
+                          : 'Master Owner credentials in .env always remain valid.'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (newAdminUser.trim().length < 3 || newAdminPass.trim().length < 4) return;
+                          setConfig({
+                            ...config,
+                            adminUsername: newAdminUser.trim(),
+                            adminPassword: newAdminPass.trim(),
+                          });
+                          showToast(
+                            lang === 'ar'
+                              ? 'تم حفظ بيانات دخول الأدمن'
+                              : 'Admin credentials saved'
+                          );
+                        }}
+                        className="skeuo-btn skeuo-btn-gold px-4 py-2 text-xs shrink-0"
+                      >
+                        {lang === 'ar' ? 'حفظ' : 'Save'}
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <label className="skeuo-inset rounded-xl p-3 flex items-center justify-between cursor-pointer">
                   <span className="font-extrabold">
@@ -561,111 +686,115 @@ export const AdminPage: React.FC = () => {
             </section>
 
             {/* Upload Custom App Logo & Background */}
-            <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4">
-              <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-2">
-                <Upload className="w-5 h-5" />
-                <span>{lang === 'ar' ? 'تخصيص الشعار والخلفية' : 'Custom Logo & Background'}</span>
-              </h2>
+            {effectivePerms.branding && (
+              <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4">
+                <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-2">
+                  <Upload className="w-5 h-5" />
+                  <span>{lang === 'ar' ? 'تخصيص الشعار والخلفية' : 'Custom Logo & Background'}</span>
+                </h2>
 
-              <div className="space-y-3 text-xs">
-                <div className="skeuo-inset rounded-xl p-3 flex items-center justify-between gap-2">
-                  <div>
-                    <div className="font-extrabold">{lang === 'ar' ? 'شعار التطبيق' : 'App Logo'}</div>
-                    <div className="text-[11px] text-[#7C6055]">PNG / JPG</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <label className="skeuo-btn skeuo-btn-gold px-3 py-1.5 text-xs cursor-pointer">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>{lang === 'ar' ? 'رفع' : 'Upload'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => handleUploadAsset(e.target.files?.[0], 'logo')}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setConfig({ ...config, customLogoUrl: '/logo.png' })}
-                      className="skeuo-btn skeuo-btn-parchment px-2.5 py-1.5 text-[11px]"
-                    >
-                      Reset
-                    </button>
-                  </div>
-                </div>
-
-                <div className="skeuo-inset rounded-xl p-3 flex items-center justify-between gap-2">
-                  <div>
-                    <div className="font-extrabold">
-                      {lang === 'ar' ? 'خلفية التطبيق المخصصة' : 'Custom Background'}
+                <div className="space-y-3 text-xs">
+                  <div className="skeuo-inset rounded-xl p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-extrabold">{lang === 'ar' ? 'شعار التطبيق' : 'App Logo'}</div>
+                      <div className="text-[11px] text-[#7C6055]">PNG / JPG</div>
                     </div>
-                    <div className="text-[11px] text-[#7C6055]">Optional image</div>
+                    <div className="flex items-center gap-2">
+                      <label className="skeuo-btn skeuo-btn-gold px-3 py-1.5 text-xs cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{lang === 'ar' ? 'رفع' : 'Upload'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => handleUploadAsset(e.target.files?.[0], 'logo')}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setConfig({ ...config, customLogoUrl: '/logo.png' })}
+                        className="skeuo-btn skeuo-btn-parchment px-2.5 py-1.5 text-[11px]"
+                      >
+                        Reset
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <label className="skeuo-btn skeuo-btn-gold px-3 py-1.5 text-xs cursor-pointer">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>{lang === 'ar' ? 'رفع' : 'Upload'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => handleUploadAsset(e.target.files?.[0], 'bg')}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setConfig({ ...config, customBgUrl: '' })}
-                      className="skeuo-btn skeuo-btn-parchment px-2.5 py-1.5 text-[11px]"
-                    >
-                      Clear
-                    </button>
+
+                  <div className="skeuo-inset rounded-xl p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-extrabold">
+                        {lang === 'ar' ? 'خلفية التطبيق المخصصة' : 'Custom Background'}
+                      </div>
+                      <div className="text-[11px] text-[#7C6055]">Optional image</div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <label className="skeuo-btn skeuo-btn-gold px-3 py-1.5 text-xs cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{lang === 'ar' ? 'رفع' : 'Upload'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => handleUploadAsset(e.target.files?.[0], 'bg')}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setConfig({ ...config, customBgUrl: '' })}
+                        className="skeuo-btn skeuo-btn-parchment px-2.5 py-1.5 text-[11px]"
+                      >
+                        Clear
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </section>
+              </section>
+            )}
           </div>
 
-          <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4">
-            <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
-              {lang === 'ar'
-                ? `التحكم في ظهور المراحل (${stages.length} مرحلة)`
-                : `Stage Visibility Controls (${stages.length} stages)`}
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-96 overflow-y-auto pe-1">
-              {stages.map((st) => (
-                <div
-                  key={st.id}
-                  className="skeuo-inset rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <div className="font-black truncate">
-                      {st.dayNumber}. {lang === 'ar' ? st.titleAr : st.titleEn}
-                    </div>
-                    <div className="text-[10px] text-[#7C6055]">
-                      {getScheduledDateStr(config.marathonStartDate, st.dayNumber)}
-                    </div>
-                  </div>
-                  <select
-                    value={st.visibilityMode}
-                    onChange={(e) => {
-                      dataService.setStageVisibility(st.id, e.target.value as StageVisibilityMode);
-                      refreshStages();
-                    }}
-                    className="rounded-lg bg-white/70 dark:bg-[#24161b] border border-[#C9B596] px-2 py-1 text-[11px] font-bold outline-none"
+          {effectivePerms.schedule && (
+            <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4">
+              <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
+                {lang === 'ar'
+                  ? `التحكم في ظهور المراحل (${stages.length} مرحلة)`
+                  : `Stage Visibility Controls (${stages.length} stages)`}
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-96 overflow-y-auto pe-1">
+                {stages.map((st) => (
+                  <div
+                    key={st.id}
+                    className="skeuo-inset rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs"
                   >
-                    <option value="auto">{lang === 'ar' ? 'تلقائي' : 'Auto'}</option>
-                    <option value="open">{lang === 'ar' ? 'مفتوح' : 'Force Open'}</option>
-                    <option value="locked">{lang === 'ar' ? 'مقفل' : 'Force Locked'}</option>
-                  </select>
-                </div>
-              ))}
-            </div>
-          </section>
+                    <div className="min-w-0">
+                      <div className="font-black truncate">
+                        {st.dayNumber}. {lang === 'ar' ? st.titleAr : st.titleEn}
+                      </div>
+                      <div className="text-[10px] text-[#7C6055]">
+                        {getScheduledDateStr(config.marathonStartDate, st.dayNumber)}
+                      </div>
+                    </div>
+                    <select
+                      value={st.visibilityMode}
+                      onChange={(e) => {
+                        dataService.setStageVisibility(st.id, e.target.value as StageVisibilityMode);
+                        refreshStages();
+                      }}
+                      className="rounded-lg bg-white/70 dark:bg-[#24161b] border border-[#C9B596] px-2 py-1 text-[11px] font-bold outline-none"
+                    >
+                      <option value="auto">{lang === 'ar' ? 'تلقائي' : 'Auto'}</option>
+                      <option value="open">{lang === 'ar' ? 'مفتوح' : 'Force Open'}</option>
+                      <option value="locked">{lang === 'ar' ? 'مقفل' : 'Force Locked'}</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       )}
 
       {/* TAB 2: STAGES, CHAPTERS & VERSES BUILDER + REPORTS */}
-      {activeTab === 'stages' && (
+      {currentTab === 'stages' && effectivePerms.stages && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <section className="lg:col-span-8 skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1046,7 +1175,7 @@ export const AdminPage: React.FC = () => {
       )}
 
       {/* TAB 3: CUSTOMIZATION & STORE/RANKS/COUPONS */}
-      {activeTab === 'customization' && (
+      {currentTab === 'customization' && effectivePerms.customization && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4">
             <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
@@ -1179,7 +1308,7 @@ export const AdminPage: React.FC = () => {
       )}
 
       {/* TAB 4: TEAMS & REAL-TIME TEAM CHAT (CREATE + DELETE TEAMS) */}
-      {activeTab === 'teams' && (
+      {currentTab === 'teams' && effectivePerms.teams && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4">
             <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
@@ -1342,7 +1471,7 @@ export const AdminPage: React.FC = () => {
       )}
 
       {/* TAB 5: PLAYER APPROVALS, DELETION, VERSE REVIEWS & INBOX */}
-      {activeTab === 'players' && (
+      {currentTab === 'players' && effectivePerms.players && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Players + Approve / Reject / Delete */}
@@ -1402,6 +1531,23 @@ export const AdminPage: React.FC = () => {
                           >
                             <XCircle className="w-3.5 h-3.5" />
                             <span>Reject</span>
+                          </button>
+                        )}
+                        {session.isPrimary && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedPromoteUserId(u.id);
+                              setSubDisplayName(u.name);
+                              setSubUsername(u.playerCode.toLowerCase());
+                              setSubPassword(u.password);
+                              setActiveTab('admins');
+                            }}
+                            className="skeuo-btn skeuo-btn-gold px-2.5 py-1 text-[10px]"
+                            title={lang === 'ar' ? 'ترقية كأدمن مساعد' : 'Promote to Co-Admin'}
+                          >
+                            <Shield className="w-3 h-3" />
+                            <span>{lang === 'ar' ? 'اجعله أدمن' : 'Make Admin'}</span>
                           </button>
                         )}
                         <button
@@ -1550,6 +1696,243 @@ export const AdminPage: React.FC = () => {
                 ))
               )}
             </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 6: CO-ADMINS & GRANULAR PERMISSIONS (PRIMARY ADMIN ONLY) */}
+      {currentTab === 'admins' && session.isPrimary && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <section className="lg:col-span-5 skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4 text-xs">
+            <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-2">
+              <Shield className="w-5 h-5" />
+              <span>
+                {lang === 'ar' ? 'إضافة أو ترقية أدمن مساعد' : 'Add or Promote Co-Admin'}
+              </span>
+            </h2>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const res = dataService.addOrPromoteSubAdmin({
+                  linkedUserId: selectedPromoteUserId || undefined,
+                  displayName: subDisplayName,
+                  username: subUsername,
+                  password: subPassword,
+                  permissions: subPerms,
+                });
+                if (res.error === 'INVALID_FIELDS') {
+                  showToast(
+                    lang === 'ar'
+                      ? 'أدخل الاسم واسم المستخدم وكلمة المرور (4 أحرف على الأقل)'
+                      : 'Fill name, username, and password (4+ chars)'
+                  );
+                  return;
+                }
+                if (res.error === 'USERNAME_TAKEN') {
+                  showToast(lang === 'ar' ? 'اسم المستخدم مستخدم بالفعل' : 'Username already exists');
+                  return;
+                }
+                setConfig(res.config);
+                setUsers(dataService.getAllUsers());
+                setSelectedPromoteUserId('');
+                setSubDisplayName('');
+                setSubUsername('');
+                setSubPassword('');
+                setSubPerms(DEFAULT_SUB_PERMS);
+                showToast(
+                  lang === 'ar' ? 'تمت إضافة الأدمن المساعد بصلاحياته!' : 'Co-Admin added!'
+                );
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="font-extrabold block mb-1">
+                  {lang === 'ar'
+                    ? 'اختر متسابقاً لترقيته (أو اتركه فارغاً لحساب مستقل)'
+                    : 'Promote Existing Runner (or leave empty for standalone)'}
+                </label>
+                <select
+                  value={selectedPromoteUserId}
+                  onChange={(e) => {
+                    const uid = e.target.value;
+                    setSelectedPromoteUserId(uid);
+                    const picked = users.find((x) => x.id === uid);
+                    if (picked) {
+                      setSubDisplayName(picked.name);
+                      setSubUsername(picked.playerCode.toLowerCase());
+                      setSubPassword(picked.password);
+                    }
+                  }}
+                  className="w-full skeuo-inset rounded-xl px-3 py-2 font-bold outline-none"
+                >
+                  <option value="" className="dark:bg-[#24161b]">
+                    {lang === 'ar' ? '— حساب أدمن مستقل جديد —' : '— New Standalone Co-Admin —'}
+                  </option>
+                  {users.map((u) => (
+                    <option key={u.id} value={u.id} className="dark:bg-[#24161b]">
+                      {u.name} ({u.playerCode})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="font-extrabold block mb-1">
+                  {lang === 'ar' ? 'الاسم الظاهر للأدمن' : 'Display Name'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={subDisplayName}
+                  onChange={(e) => setSubDisplayName(e.target.value)}
+                  placeholder={lang === 'ar' ? 'مثال: خادم مينا' : 'e.g. Servant Mina'}
+                  className="w-full skeuo-inset rounded-xl px-3 py-2 outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-extrabold block mb-1">Username</label>
+                  <input
+                    type="text"
+                    required
+                    dir="ltr"
+                    value={subUsername}
+                    onChange={(e) => setSubUsername(e.target.value)}
+                    placeholder="mina_admin"
+                    className="w-full skeuo-inset rounded-xl px-3 py-2 font-bold outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-extrabold block mb-1">Password</label>
+                  <input
+                    type="text"
+                    required
+                    minLength={4}
+                    dir="ltr"
+                    value={subPassword}
+                    onChange={(e) => setSubPassword(e.target.value)}
+                    placeholder="••••"
+                    className="w-full skeuo-inset rounded-xl px-3 py-2 font-bold outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="skeuo-inset rounded-2xl p-3 space-y-2">
+                <div className="font-black text-[#5C162E] dark:text-[#FAE084]">
+                  {lang === 'ar' ? 'تحديد الصلاحيات (Permissions):' : 'Grant Permissions:'}
+                </div>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {PERMISSION_META.map((pm) => (
+                    <label key={pm.key} className="flex items-center gap-2 cursor-pointer font-bold">
+                      <input
+                        type="checkbox"
+                        checked={subPerms[pm.key]}
+                        onChange={(e) =>
+                          setSubPerms((prev) => ({ ...prev, [pm.key]: e.target.checked }))
+                        }
+                        className="w-4 h-4 accent-[#5C162E]"
+                      />
+                      <span>{lang === 'ar' ? pm.labelAr : pm.labelEn}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <button type="submit" className="skeuo-btn skeuo-btn-maroon w-full py-2.5 text-xs">
+                <Plus className="w-4 h-4 text-[#FAE084]" />
+                <span>{lang === 'ar' ? 'إضافة الأدمن بالصلاحيات' : 'Save Co-Admin'}</span>
+              </button>
+            </form>
+          </section>
+
+          <section className="lg:col-span-7 skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4 text-xs">
+            <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
+              {lang === 'ar'
+                ? `قائمة الأدمن المساعدين (${config.subAdmins.length})`
+                : `Co-Admins List (${config.subAdmins.length})`}
+            </h2>
+
+            {config.subAdmins.length === 0 ? (
+              <div className="skeuo-inset rounded-2xl p-6 text-center text-[#7C6055] font-bold">
+                {lang === 'ar'
+                  ? 'لا يوجد أدمن مساعدون حالياً. يمكنك إضافة أي مستخدم أو حساب جديد من اليمين والتحكم في صلاحياته.'
+                  : 'No co-admins yet. Add or promote one on the left and configure their permissions.'}
+              </div>
+            ) : (
+              <div className="space-y-3 max-h-[560px] overflow-y-auto pe-1">
+                {config.subAdmins.map((sub) => (
+                  <div key={sub.id} className="skeuo-inset rounded-2xl p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-black text-sm text-[#5C162E] dark:text-[#FAE084]">
+                          {sub.displayName}
+                        </div>
+                        <div className="text-[11px] font-bold text-[#7C6055]" dir="ltr">
+                          @{sub.username} • pass: {sub.password}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfig(dataService.updateSubAdmin(sub.id, { active: !sub.active }))
+                          }
+                          className={`skeuo-btn px-3 py-1 text-[11px] ${
+                            sub.active ? 'skeuo-btn-gold' : 'skeuo-btn-parchment'
+                          }`}
+                        >
+                          {sub.active
+                            ? lang === 'ar'
+                              ? 'مفعّل'
+                              : 'Active'
+                            : lang === 'ar'
+                              ? 'موقوف'
+                              : 'Paused'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfig(dataService.removeSubAdmin(sub.id));
+                            setUsers(dataService.getAllUsers());
+                            showToast(lang === 'ar' ? 'تمت إزالة الأدمن المساعد' : 'Co-Admin removed');
+                          }}
+                          className="skeuo-btn bg-rose-800 text-white px-2.5 py-1 text-[11px]"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-2 border-t border-[#C9B596]/50 dark:border-[#4C332D]">
+                      {PERMISSION_META.map((pm) => (
+                        <label key={pm.key} className="flex items-center gap-2 cursor-pointer font-bold">
+                          <input
+                            type="checkbox"
+                            checked={sub.permissions[pm.key]}
+                            onChange={(e) =>
+                              setConfig(
+                                dataService.updateSubAdmin(sub.id, {
+                                  permissions: {
+                                    ...sub.permissions,
+                                    [pm.key]: e.target.checked,
+                                  },
+                                })
+                              )
+                            }
+                            className="w-3.5 h-3.5 accent-[#5C162E]"
+                          />
+                          <span>{lang === 'ar' ? pm.labelAr : pm.labelEn}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         </div>
       )}
