@@ -215,6 +215,15 @@ export const dataService = {
         for (const s of current.subAdmins) mergedMap.set(s.username.toLowerCase(), s);
         for (const s of remoteSubs) mergedMap.set(s.username.toLowerCase(), s);
 
+        const rawStatNames =
+          d.stat_names && typeof d.stat_names === 'object'
+            ? ({ ...(d.stat_names as Record<string, unknown>) } as Record<string, unknown>)
+            : {};
+        const remoteTasks = Array.isArray(rawStatNames.__tasks)
+          ? (rawStatNames.__tasks as TaskItem[])
+          : undefined;
+        delete rawStatNames.__tasks;
+
         safeWrite(KEYS.CONFIG, {
           ...current,
           marathonStartDate: d.marathon_start_date || current.marathonStartDate,
@@ -225,8 +234,11 @@ export const dataService = {
           unlockAllOverride: Boolean(d.unlock_all_override),
           ranks: Array.isArray(d.rank_names) && d.rank_names.length ? d.rank_names : current.ranks,
           statLabels:
-            d.stat_names && Object.keys(d.stat_names).length ? d.stat_names : current.statLabels,
+            Object.keys(rawStatNames).length > 0
+              ? (rawStatNames as unknown as AppConfig['statLabels'])
+              : current.statLabels,
           subAdmins: Array.from(mergedMap.values()),
+          tasks: remoteTasks ?? current.tasks,
         });
       }
 
@@ -785,7 +797,7 @@ export const dataService = {
         custom_bg_url: cfg.customBgUrl,
         unlock_all_override: cfg.unlockAllOverride,
         rank_names: cfg.ranks,
-        stat_names: cfg.statLabels,
+        stat_names: cfg.tasks ? { ...cfg.statLabels, __tasks: cfg.tasks } : cfg.statLabels,
       };
       void supabase
         .from('app_config')
@@ -1093,7 +1105,13 @@ export const dataService = {
     return items;
   },
   getTasks(): TaskItem[] {
-    return TASKS;
+    const cfg = this.getConfig();
+    return Array.isArray(cfg.tasks) ? cfg.tasks : TASKS;
+  },
+  saveTasks(tasks: TaskItem[]): TaskItem[] {
+    const cfg = this.getConfig();
+    this.saveConfig({ ...cfg, tasks });
+    return tasks;
   },
   getCoupons(): CouponCode[] {
     const stored = safeRead<CouponCode[] | null>(KEYS.COUPONS, null);

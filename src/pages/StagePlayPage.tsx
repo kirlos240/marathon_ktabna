@@ -47,6 +47,9 @@ export const StagePlayPage: React.FC = () => {
   const [timerFrozen, setTimerFrozen] = useState(false);
   const [hiddenChoiceIdx, setHiddenChoiceIdx] = useState<number | null>(null);
   const [selectedChoice, setSelectedChoice] = useState<number | null>(null);
+  const [essayAnswer, setEssayAnswer] = useState('');
+  const [essaySubmitted, setEssaySubmitted] = useState(false);
+  const [essayIsCorrect, setEssayIsCorrect] = useState(false);
   const [isTimedOut, setIsTimedOut] = useState(false);
 
   const [correctCount, setCorrectCount] = useState(0);
@@ -73,6 +76,9 @@ export const StagePlayPage: React.FC = () => {
     setTimerFrozen(false);
     setHiddenChoiceIdx(null);
     setSelectedChoice(null);
+    setEssayAnswer('');
+    setEssaySubmitted(false);
+    setEssayIsCorrect(false);
     setIsTimedOut(false);
     setCorrectCount(0);
     setRawPoints(0);
@@ -82,7 +88,7 @@ export const StagePlayPage: React.FC = () => {
   }, [stageId]);
 
   useEffect(() => {
-    if (phase !== 'quiz' || selectedChoice !== null || isTimedOut || timerFrozen) return;
+    if (phase !== 'quiz' || selectedChoice !== null || essaySubmitted || isTimedOut || timerFrozen) return;
     if (timeLeft <= 0) {
       setIsTimedOut(true);
       setAnswerStreak(0);
@@ -92,7 +98,7 @@ export const StagePlayPage: React.FC = () => {
       setTimeLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [phase, selectedChoice, isTimedOut, timerFrozen, timeLeft]);
+  }, [phase, selectedChoice, essaySubmitted, isTimedOut, timerFrozen, timeLeft]);
 
   if (!user) return <Navigate to="/auth?mode=login" replace />;
   if (!stage) return <Navigate to="/map" replace />;
@@ -108,26 +114,76 @@ export const StagePlayPage: React.FC = () => {
   if (!isUnlocked) return <Navigate to="/map" replace />;
 
   const currentQuestion = stage.questions[qIndex];
+  const currentQType = currentQuestion?.questionType || 'mcq';
+  const isQuestionAnswered = selectedChoice !== null || essaySubmitted || isTimedOut;
   const dailyBonusPct = Math.min(user.dailyStreak * 5, 40);
   const answerStreakPct = Math.min(answerStreak * 2, 15);
   const choiceLetters = lang === 'ar' ? ['أ', 'ب', 'ج'] : ['A', 'B', 'C'];
 
+  const normalizeText = (txt: string) =>
+    txt
+      .trim()
+      .toLowerCase()
+      .replace(/[\u064B-\u065F\u0670]/g, '') // strip Arabic diacritics
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const awardQuestionCorrect = () => {
+    const nextStreak = answerStreak + 1;
+    const streakMult = 1 + Math.min(nextStreak * 2, 15) / 100;
+    const baseQ = 25 + timeLeft * 2;
+    const weaknessMult = currentQuestion.isWeaknessPoint ? 2 : 1;
+    const earned = Math.round(baseQ * weaknessMult * streakMult);
+
+    setAnswerStreak(nextStreak);
+    setCorrectCount((c) => c + 1);
+    setRawPoints((p) => p + earned);
+  };
+
   const handleSelectChoice = (idx: number) => {
-    if (selectedChoice !== null || isTimedOut) return;
+    if (isQuestionAnswered) return;
     setSelectedChoice(idx);
     setSpeedSum((s) => s + timeLeft / baseSeconds);
 
-    const isCorrect = idx === currentQuestion.correctIndex;
-    if (isCorrect) {
-      const nextStreak = answerStreak + 1;
-      const streakMult = 1 + Math.min(nextStreak * 2, 15) / 100;
-      const baseQ = 25 + timeLeft * 2;
-      const weaknessMult = currentQuestion.isWeaknessPoint ? 2 : 1;
-      const earned = Math.round(baseQ * weaknessMult * streakMult);
+    if (idx === currentQuestion.correctIndex) {
+      awardQuestionCorrect();
+    } else {
+      setAnswerStreak(0);
+    }
+  };
 
-      setAnswerStreak(nextStreak);
-      setCorrectCount((c) => c + 1);
-      setRawPoints((p) => p + earned);
+  const handleSubmitEssay = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isQuestionAnswered || !essayAnswer.trim()) return;
+    setSpeedSum((s) => s + timeLeft / baseSeconds);
+
+    const expectedRaw =
+      (lang === 'ar' ? currentQuestion.correctAnswerAr : currentQuestion.correctAnswerEn) ||
+      currentQuestion.correctAnswerAr ||
+      '';
+    const normUser = normalizeText(essayAnswer);
+
+    let isCorrect = false;
+    if (!expectedRaw.trim()) {
+      isCorrect = normUser.length >= 2;
+    } else {
+      const acceptedList = expectedRaw
+        .split(/[,،\n]+/)
+        .map(normalizeText)
+        .filter(Boolean);
+      isCorrect = acceptedList.some(
+        (kw) => normUser === kw || normUser.includes(kw) || kw.includes(normUser)
+      );
+    }
+
+    setEssayIsCorrect(isCorrect);
+    setEssaySubmitted(true);
+    if (isCorrect) {
+      awardQuestionCorrect();
     } else {
       setAnswerStreak(0);
     }
@@ -140,6 +196,9 @@ export const StagePlayPage: React.FC = () => {
       setTimerFrozen(false);
       setHiddenChoiceIdx(null);
       setSelectedChoice(null);
+      setEssayAnswer('');
+      setEssaySubmitted(false);
+      setEssayIsCorrect(false);
       setIsTimedOut(false);
     } else {
       const res = dataService.completeStage(user, {
@@ -354,7 +413,7 @@ export const StagePlayPage: React.FC = () => {
             </h2>
           </div>
 
-          {selectedChoice === null && !isTimedOut && (
+          {!isQuestionAnswered && (
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -373,30 +432,74 @@ export const StagePlayPage: React.FC = () => {
                 </span>
               </button>
 
-              <button
-                type="button"
-                disabled={user.inventory.hintScroll <= 0 || hiddenChoiceIdx !== null}
-                onClick={() => {
-                  const wrong = [0, 1, 2].filter((i) => i !== currentQuestion.correctIndex);
-                  setUser(dataService.consumeInventoryItem(user, 'hintScroll'));
-                  setHiddenChoiceIdx(wrong[0]);
-                }}
-                className="skeuo-btn skeuo-btn-parchment px-3.5 py-2 text-xs"
-              >
-                <ScrollText className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>
-                  {t.useHintScroll} ({user.inventory.hintScroll})
-                </span>
-              </button>
+              {currentQType === 'mcq' && (
+                <button
+                  type="button"
+                  disabled={user.inventory.hintScroll <= 0 || hiddenChoiceIdx !== null}
+                  onClick={() => {
+                    const wrong = [0, 1, 2].filter((i) => i !== currentQuestion.correctIndex);
+                    setUser(dataService.consumeInventoryItem(user, 'hintScroll'));
+                    setHiddenChoiceIdx(wrong[0]);
+                  }}
+                  className="skeuo-btn skeuo-btn-parchment px-3.5 py-2 text-xs"
+                >
+                  <ScrollText className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>
+                    {t.useHintScroll} ({user.inventory.hintScroll})
+                  </span>
+                </button>
+              )}
             </div>
           )}
 
-          {/* 3 Choices (أ, ب, ج) */}
-          <div className="space-y-3">
-            {(lang === 'ar' ? currentQuestion.choicesAr : currentQuestion.choicesEn).map(
-              (choiceText, idx) => {
+          {/* Question Input Area by Type */}
+          {currentQType === 'essay' ? (
+            <form onSubmit={handleSubmitEssay} className="space-y-3">
+              <textarea
+                rows={3}
+                required
+                disabled={isQuestionAnswered}
+                value={essayAnswer}
+                onChange={(e) => setEssayAnswer(e.target.value)}
+                placeholder={
+                  lang === 'ar' ? 'اكتب إجابتك هنا...' : 'Type your answer here...'
+                }
+                className="w-full skeuo-inset rounded-2xl p-4 text-sm sm:text-base font-bold outline-none resize-none"
+              />
+              {!isQuestionAnswered && (
+                <button
+                  type="submit"
+                  className="skeuo-btn skeuo-btn-maroon w-full py-3 text-sm"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-[#FAE084]" />
+                  <span>{lang === 'ar' ? 'تأكيد الإجابة' : 'Submit Answer'}</span>
+                </button>
+              )}
+              {essaySubmitted && currentQuestion.correctAnswerAr && (
+                <div className="skeuo-inset rounded-xl p-3 text-xs font-bold">
+                  <span className="text-[#5C162E] dark:text-[#FAE084]">
+                    {lang === 'ar' ? 'الإجابة النموذجية:' : 'Model Answer:'}{' '}
+                  </span>
+                  <span>
+                    {lang === 'ar'
+                      ? currentQuestion.correctAnswerAr
+                      : currentQuestion.correctAnswerEn || currentQuestion.correctAnswerAr}
+                  </span>
+                </div>
+              )}
+            </form>
+          ) : (
+            <div className="space-y-3">
+              {(currentQType === 'true_false'
+                ? lang === 'ar'
+                  ? ['صح', 'خطأ']
+                  : ['True', 'False']
+                : lang === 'ar'
+                  ? currentQuestion.choicesAr
+                  : currentQuestion.choicesEn
+              ).map((choiceText, idx) => {
                 if (hiddenChoiceIdx === idx) return null;
-                const answered = selectedChoice !== null || isTimedOut;
+                const answered = isQuestionAnswered;
                 const isCorrect = idx === currentQuestion.correctIndex;
                 const isSelected = idx === selectedChoice;
 
@@ -419,7 +522,7 @@ export const StagePlayPage: React.FC = () => {
                   >
                     <span className="flex items-center gap-3">
                       <span className="w-7 h-7 rounded-full skeuo-brass text-[#2C1A0E] text-xs font-black flex items-center justify-center shrink-0">
-                        {choiceLetters[idx]}
+                        {currentQType === 'true_false' ? (idx === 0 ? '✓' : '✗') : choiceLetters[idx]}
                       </span>
                       <span>{choiceText}</span>
                     </span>
@@ -429,19 +532,23 @@ export const StagePlayPage: React.FC = () => {
                     )}
                   </button>
                 );
-              }
-            )}
-          </div>
+              })}
+            </div>
+          )}
 
-          {(selectedChoice !== null || isTimedOut) && (
+          {isQuestionAnswered && (
             <div className="skeuo-leather rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="text-sm font-black text-[#FAE084]">
                   {isTimedOut
                     ? t.timeUp
-                    : selectedChoice === currentQuestion.correctIndex
-                      ? t.correctAnswer
-                      : t.wrongAnswer}
+                    : currentQType === 'essay'
+                      ? essayIsCorrect
+                        ? t.correctAnswer
+                        : t.wrongAnswer
+                      : selectedChoice === currentQuestion.correctIndex
+                        ? t.correctAnswer
+                        : t.wrongAnswer}
                 </div>
                 <p className="text-xs text-[#E8DCC8]">
                   {lang === 'ar'

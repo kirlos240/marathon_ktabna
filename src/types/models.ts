@@ -100,13 +100,18 @@ export interface DailyReading {
   verses: VerseLine[];
 }
 
+export type QuestionType = 'mcq' | 'true_false' | 'essay';
+
 export interface QuizQuestion {
   id: string;
+  questionType?: QuestionType;
   questionAr: string;
   questionEn: string;
   choicesAr: [string, string, string];
   choicesEn: [string, string, string];
   correctIndex: 0 | 1 | 2;
+  correctAnswerAr?: string;
+  correctAnswerEn?: string;
   isWeaknessPoint: boolean;
   explanationAr: string;
   explanationEn: string;
@@ -305,6 +310,7 @@ export interface AppConfig {
   ranks: RankConfig[];
   statLabels: StatLabelsConfig;
   subAdmins: SubAdminAccount[];
+  tasks?: TaskItem[];
 }
 
 export type ChestOutcomeType = 'light' | 'empty' | 'darkness';

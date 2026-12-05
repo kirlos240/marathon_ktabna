@@ -138,11 +138,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
       // Footer attribution
       ctx.fillStyle = '#7C6055';
       ctx.font = '600 24px Cairo, sans-serif';
-      ctx.fillText(
-        `${t.appFamily}${user ? ` — ${user.name} (${user.playerCode})` : ''}`,
-        540,
-        945
-      );
+      ctx.fillText(t.appFamily, 540, 945);
 
       const url = canvas.toDataURL('image/png');
       const link = document.createElement('a');
@@ -197,7 +193,6 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
 
             <div className="text-[11px] font-semibold text-[#7C6055] dark:text-[#D7C3AE] pt-1">
               {t.appFamily}
-              {user ? ` • ${user.name} (${user.playerCode})` : ''}
             </div>
           </div>
         </div>

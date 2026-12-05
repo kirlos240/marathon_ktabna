@@ -4,6 +4,7 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  ClipboardList,
   Flag,
   Heart,
   KeyRound,
@@ -35,9 +36,11 @@ import {
   AdminPermissionKey,
   AdminPermissions,
   AdminSession,
+  QuestionType,
   QuizQuestion,
   Stage,
   StageVisibilityMode,
+  TaskItem,
   TeamChatMessage,
   UserRole,
   VerseLine,
@@ -119,12 +122,20 @@ export const AdminPage: React.FC = () => {
 
   const [reports, setReports] = useState(() => dataService.getReports());
 
-  // Customization & Store/Coupons state
+  // Customization & Store/Coupons/Tasks state
   const [storeItems, setStoreItems] = useState(() => dataService.getStoreItems());
   const [coupons, setCoupons] = useState(() => dataService.getCoupons());
   const [newCouponCode, setNewCouponCode] = useState('');
   const [newCouponTalents, setNewCouponTalents] = useState(25);
   const [newCouponPoints, setNewCouponPoints] = useState(100);
+  const [tasks, setTasks] = useState<TaskItem[]>(() => dataService.getTasks());
+  const [newTaskTitleAr, setNewTaskTitleAr] = useState('');
+  const [newTaskDescAr, setNewTaskDescAr] = useState('');
+  const [newTaskType, setNewTaskType] = useState<'daily' | 'bonus'>('daily');
+  const [newTaskCheck, setNewTaskCheck] = useState<TaskItem['checkType']>('reading_count');
+  const [newTaskTarget, setNewTaskTarget] = useState(1);
+  const [newTaskPts, setNewTaskPts] = useState(80);
+  const [newTaskTalents, setNewTaskTalents] = useState(10);
 
   // Teams & Team Chat state
   const [teams, setTeams] = useState(() => dataService.getTeams());
@@ -203,6 +214,7 @@ export const AdminPage: React.FC = () => {
     setReports(dataService.getReports());
     setStoreItems(dataService.getStoreItems());
     setCoupons(dataService.getCoupons());
+    setTasks(dataService.getTasks());
   }, [config, stages, chatTeamId]);
 
   const showToast = (msg: string) => {
@@ -385,11 +397,14 @@ export const AdminPage: React.FC = () => {
     if (!editingStage) return;
     const newQ: QuizQuestion = {
       id: `q-${editingStage.id}-${Date.now()}`,
+      questionType: 'mcq',
       questionAr: 'سؤال جديد...',
       questionEn: 'New question...',
       choicesAr: ['الخيار أ', 'الخيار ب', 'الخيار ج'],
       choicesEn: ['Choice A', 'Choice B', 'Choice C'],
       correctIndex: 0,
+      correctAnswerAr: '',
+      correctAnswerEn: '',
       isWeaknessPoint: false,
       explanationAr: 'الشرح...',
       explanationEn: 'Explanation...',
@@ -1148,73 +1163,249 @@ export const AdminPage: React.FC = () => {
                     </button>
                   </div>
 
-                  <div className="space-y-3 max-h-60 overflow-y-auto pe-1">
-                    {editingStage.questions.map((q, qIdx) => (
-                      <div key={q.id} className="skeuo-inset rounded-2xl p-3 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-black">#{qIdx + 1}</span>
-                          <div className="flex items-center gap-2">
-                            <label className="flex items-center gap-1 text-[11px] font-bold">
+                  <div className="space-y-3 max-h-[420px] overflow-y-auto pe-1">
+                    {editingStage.questions.map((q, qIdx) => {
+                      const qType: QuestionType = q.questionType || 'mcq';
+                      return (
+                        <div key={q.id} className="skeuo-inset rounded-2xl p-3 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-black">#{qIdx + 1}</span>
+                              <div className="flex items-center gap-1 rounded-xl bg-black/10 dark:bg-black/30 p-0.5">
+                                {(
+                                  [
+                                    { id: 'mcq', labelAr: 'اختياري', labelEn: 'MCQ' },
+                                    { id: 'true_false', labelAr: 'صح وخطأ', labelEn: 'True/False' },
+                                    { id: 'essay', labelAr: 'مقالي', labelEn: 'Essay' },
+                                  ] as const
+                                ).map((tp) => (
+                                  <button
+                                    key={tp.id}
+                                    type="button"
+                                    onClick={() => {
+                                      const next = [...editingStage.questions];
+                                      if (tp.id === 'true_false') {
+                                        next[qIdx] = {
+                                          ...q,
+                                          questionType: 'true_false',
+                                          choicesAr: ['صح', 'خطأ', ''],
+                                          choicesEn: ['True', 'False', ''],
+                                          correctIndex: q.correctIndex === 1 ? 1 : 0,
+                                        };
+                                      } else if (tp.id === 'mcq') {
+                                        next[qIdx] = {
+                                          ...q,
+                                          questionType: 'mcq',
+                                          choicesAr:
+                                            q.choicesAr[2] || qType === 'mcq'
+                                              ? q.choicesAr
+                                              : ['الخيار أ', 'الخيار ب', 'الخيار ج'],
+                                          choicesEn:
+                                            q.choicesEn[2] || qType === 'mcq'
+                                              ? q.choicesEn
+                                              : ['Choice A', 'Choice B', 'Choice C'],
+                                        };
+                                      } else {
+                                        next[qIdx] = {
+                                          ...q,
+                                          questionType: 'essay',
+                                          correctAnswerAr: q.correctAnswerAr || '',
+                                          correctAnswerEn: q.correctAnswerEn || '',
+                                        };
+                                      }
+                                      setEditingStage({ ...editingStage, questions: next });
+                                    }}
+                                    className={`px-2 py-1 rounded-lg text-[10px] font-black cursor-pointer transition-all ${
+                                      qType === tp.id
+                                        ? 'skeuo-btn-maroon text-white'
+                                        : 'text-[#5A3E35] dark:text-[#D7C3AE]'
+                                    }`}
+                                  >
+                                    {lang === 'ar' ? tp.labelAr : tp.labelEn}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <label className="flex items-center gap-1 text-[11px] font-bold cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={q.isWeaknessPoint}
+                                  onChange={(e) => {
+                                    const next = [...editingStage.questions];
+                                    next[qIdx] = { ...q, isWeaknessPoint: e.target.checked };
+                                    setEditingStage({ ...editingStage, questions: next });
+                                  }}
+                                />
+                                <span>2x Weakness</span>
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingStage({
+                                    ...editingStage,
+                                    questions: editingStage.questions.filter((_, i) => i !== qIdx),
+                                  })
+                                }
+                                className="text-rose-600 hover:opacity-80"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <input
+                            type="text"
+                            value={q.questionAr}
+                            onChange={(e) => {
+                              const next = [...editingStage.questions];
+                              next[qIdx] = { ...q, questionAr: e.target.value };
+                              setEditingStage({ ...editingStage, questions: next });
+                            }}
+                            placeholder={lang === 'ar' ? 'نص السؤال...' : 'Question text...'}
+                            className="w-full rounded-lg bg-white/70 dark:bg-black/30 px-2.5 py-1.5 font-bold outline-none"
+                          />
+
+                          {qType === 'mcq' && (
+                            <div className="space-y-1.5">
+                              <div className="text-[10px] font-bold text-[#7C6055]">
+                                {lang === 'ar'
+                                  ? 'اضغط على الدائرة بجانب الإجابة الصحيحة لتحديدها:'
+                                  : 'Click the circle next to the correct choice:'}
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                                {q.choicesAr.map((ch, cIdx) => {
+                                  const isRight = q.correctIndex === cIdx;
+                                  return (
+                                    <div
+                                      key={cIdx}
+                                      className={`flex items-center gap-1.5 rounded-lg px-2 py-1 border ${
+                                        isRight
+                                          ? 'border-emerald-600 bg-emerald-500/15'
+                                          : 'border-transparent bg-white/60 dark:bg-black/30'
+                                      }`}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const next = [...editingStage.questions];
+                                          next[qIdx] = { ...q, correctIndex: cIdx as 0 | 1 | 2 };
+                                          setEditingStage({ ...editingStage, questions: next });
+                                        }}
+                                        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border cursor-pointer ${
+                                          isRight
+                                            ? 'bg-emerald-600 border-emerald-700 text-white'
+                                            : 'border-[#9c7a1a] bg-white/50 dark:bg-black/30'
+                                        }`}
+                                        title={lang === 'ar' ? 'تحديد كإجابة صحيحة' : 'Mark as correct'}
+                                      >
+                                        {isRight && <Check className="w-3 h-3" />}
+                                      </button>
+                                      <input
+                                        type="text"
+                                        value={ch}
+                                        onChange={(e) => {
+                                          const next = [...editingStage.questions];
+                                          const choices = [...q.choicesAr] as [
+                                            string,
+                                            string,
+                                            string,
+                                          ];
+                                          choices[cIdx] = e.target.value;
+                                          next[qIdx] = { ...q, choicesAr: choices };
+                                          setEditingStage({ ...editingStage, questions: next });
+                                        }}
+                                        className="w-full min-w-0 bg-transparent outline-none font-bold"
+                                      />
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {qType === 'true_false' && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[11px] font-bold text-[#7C6055]">
+                                {lang === 'ar' ? 'الإجابة الصحيحة:' : 'Correct Answer:'}
+                              </span>
+                              {[
+                                { idx: 0 as const, labelAr: '✓ صح', labelEn: '✓ True' },
+                                { idx: 1 as const, labelAr: '✗ خطأ', labelEn: '✗ False' },
+                              ].map((opt) => (
+                                <button
+                                  key={opt.idx}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = [...editingStage.questions];
+                                    next[qIdx] = {
+                                      ...q,
+                                      choicesAr: ['صح', 'خطأ', ''],
+                                      choicesEn: ['True', 'False', ''],
+                                      correctIndex: opt.idx,
+                                    };
+                                    setEditingStage({ ...editingStage, questions: next });
+                                  }}
+                                  className={`skeuo-btn px-4 py-1.5 text-xs ${
+                                    q.correctIndex === opt.idx
+                                      ? 'bg-emerald-700 text-white border border-emerald-500'
+                                      : 'skeuo-btn-parchment'
+                                  }`}
+                                >
+                                  {lang === 'ar' ? opt.labelAr : opt.labelEn}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {qType === 'essay' && (
+                            <div className="space-y-1">
+                              <label className="text-[10px] font-bold text-[#7C6055] block">
+                                {lang === 'ar'
+                                  ? 'الإجابة النموذجية / الكلمات المفتاحية (افصل بـ , لأكثر من إجابة مقبولة):'
+                                  : 'Model Answer / Accepted Keywords (comma-separated):'}
+                              </label>
                               <input
-                                type="checkbox"
-                                checked={q.isWeaknessPoint}
+                                type="text"
+                                value={q.correctAnswerAr || ''}
                                 onChange={(e) => {
                                   const next = [...editingStage.questions];
-                                  next[qIdx] = { ...q, isWeaknessPoint: e.target.checked };
+                                  next[qIdx] = {
+                                    ...q,
+                                    correctAnswerAr: e.target.value,
+                                    correctAnswerEn: e.target.value,
+                                  };
                                   setEditingStage({ ...editingStage, questions: next });
                                 }}
+                                placeholder={
+                                  lang === 'ar'
+                                    ? 'مثال: مكتوب، ليس بالخبز وحده يحيا الإنسان'
+                                    : 'e.g. It is written, bread alone'
+                                }
+                                className="w-full rounded-lg bg-white/70 dark:bg-black/30 px-2.5 py-1.5 outline-none border border-emerald-600/40 font-bold"
                               />
-                              <span>2x Weakness</span>
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEditingStage({
-                                  ...editingStage,
-                                  questions: editingStage.questions.filter((_, i) => i !== qIdx),
-                                })
-                              }
-                              className="text-rose-600 hover:opacity-80"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
+                            </div>
+                          )}
 
-                        <input
-                          type="text"
-                          value={q.questionAr}
-                          onChange={(e) => {
-                            const next = [...editingStage.questions];
-                            next[qIdx] = { ...q, questionAr: e.target.value };
-                            setEditingStage({ ...editingStage, questions: next });
-                          }}
-                          className="w-full rounded-lg bg-white/70 dark:bg-black/30 px-2.5 py-1.5 outline-none"
-                        />
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-                          {q.choicesAr.map((ch, cIdx) => (
-                            <input
-                              key={cIdx}
-                              type="text"
-                              value={ch}
-                              onChange={(e) => {
-                                const next = [...editingStage.questions];
-                                const choices = [...q.choicesAr] as [string, string, string];
-                                choices[cIdx] = e.target.value;
-                                next[qIdx] = { ...q, choicesAr: choices };
-                                setEditingStage({ ...editingStage, questions: next });
-                              }}
-                              className={`rounded-lg px-2 py-1 outline-none border ${
-                                q.correctIndex === cIdx
-                                  ? 'border-emerald-600 bg-emerald-500/15'
-                                  : 'border-transparent bg-white/60 dark:bg-black/30'
-                              }`}
-                            />
-                          ))}
+                          <input
+                            type="text"
+                            value={q.explanationAr}
+                            onChange={(e) => {
+                              const next = [...editingStage.questions];
+                              next[qIdx] = { ...q, explanationAr: e.target.value };
+                              setEditingStage({ ...editingStage, questions: next });
+                            }}
+                            placeholder={
+                              lang === 'ar'
+                                ? 'الشرح أو الشاهد الذي يظهر بعد الإجابة (اختياري)...'
+                                : 'Explanation shown after answering...'
+                            }
+                            className="w-full rounded-lg bg-white/50 dark:bg-black/20 px-2.5 py-1 text-[11px] outline-none"
+                          />
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -1409,6 +1600,217 @@ export const AdminPage: React.FC = () => {
                 >
                   {c.code} (+{c.talentsBonus}T)
                 </span>
+              ))}
+            </div>
+          </section>
+
+          {/* DAILY & BONUS TASKS MANAGER */}
+          <section className="lg:col-span-2 skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4 text-xs">
+            <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-2">
+              <ClipboardList className="w-5 h-5" />
+              <span>
+                {lang === 'ar'
+                  ? `إدارة المهام اليومية والإضافية (${tasks.length})`
+                  : `Daily & Bonus Tasks Manager (${tasks.length})`}
+              </span>
+            </h2>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newTaskTitleAr.trim()) return;
+                const nextTask: TaskItem = {
+                  id: `task-${Date.now()}`,
+                  type: newTaskType,
+                  titleAr: newTaskTitleAr.trim(),
+                  titleEn: newTaskTitleAr.trim(),
+                  descAr: newTaskDescAr.trim() || newTaskTitleAr.trim(),
+                  descEn: newTaskDescAr.trim() || newTaskTitleAr.trim(),
+                  rewardPoints: Number(newTaskPts) || 50,
+                  rewardTalents: Number(newTaskTalents) || 10,
+                  checkType: newTaskCheck,
+                  targetCount: Math.max(1, Number(newTaskTarget) || 1),
+                };
+                const updated = dataService.saveTasks([nextTask, ...tasks]);
+                setTasks(updated);
+                refreshConfig();
+                setNewTaskTitleAr('');
+                setNewTaskDescAr('');
+                showToast(lang === 'ar' ? 'تمت إضافة المهمة بنجاح' : 'Task added');
+              }}
+              className="skeuo-inset rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 items-end"
+            >
+              <div className="lg:col-span-2">
+                <label className="font-bold block mb-1">
+                  {lang === 'ar' ? 'عنوان المهمة' : 'Task Title'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newTaskTitleAr}
+                  onChange={(e) => setNewTaskTitleAr(e.target.value)}
+                  placeholder={lang === 'ar' ? 'مثال: قراءة 3 أصحاحات' : 'Task title...'}
+                  className="w-full rounded-lg bg-white/70 dark:bg-black/30 px-2.5 py-2 outline-none font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold block mb-1">
+                  {lang === 'ar' ? 'نوع الشرط' : 'Condition'}
+                </label>
+                <select
+                  value={newTaskCheck}
+                  onChange={(e) => setNewTaskCheck(e.target.value as TaskItem['checkType'])}
+                  className="w-full rounded-lg bg-white/70 dark:bg-black/30 px-2 py-2 outline-none font-bold"
+                >
+                  <option value="reading_count">{lang === 'ar' ? 'عدد القراءات' : 'Readings'}</option>
+                  <option value="stage_count">{lang === 'ar' ? 'عدد المراحل' : 'Stages'}</option>
+                  <option value="streak_days">{lang === 'ar' ? 'أيام الاستمرارية' : 'Streak Days'}</option>
+                  <option value="witness_count">{lang === 'ar' ? 'الشهود المفتوحة' : 'Witnesses'}</option>
+                  <option value="favorite_count">{lang === 'ar' ? 'الآيات المفضلة' : 'Favorites'}</option>
+                  <option value="boss_count">{lang === 'ar' ? 'مراحل الزعماء' : 'Boss Stages'}</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                <div>
+                  <label className="font-bold block mb-1">{lang === 'ar' ? 'الهدف' : 'Target'}</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={newTaskTarget}
+                    onChange={(e) => setNewTaskTarget(Number(e.target.value))}
+                    className="w-full rounded-lg bg-white/70 dark:bg-black/30 px-2 py-2 outline-none font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">{lang === 'ar' ? 'نقاط' : 'Pts'}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={newTaskPts}
+                    onChange={(e) => setNewTaskPts(Number(e.target.value))}
+                    className="w-full rounded-lg bg-white/70 dark:bg-black/30 px-2 py-2 outline-none font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">{lang === 'ar' ? 'وزنات' : 'Tal'}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={newTaskTalents}
+                    onChange={(e) => setNewTaskTalents(Number(e.target.value))}
+                    className="w-full rounded-lg bg-white/70 dark:bg-black/30 px-2 py-2 outline-none font-bold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold block mb-1">{lang === 'ar' ? 'الوصف' : 'Desc'}</label>
+                <input
+                  type="text"
+                  value={newTaskDescAr}
+                  onChange={(e) => setNewTaskDescAr(e.target.value)}
+                  placeholder={lang === 'ar' ? 'وصف مختصر...' : 'Short description...'}
+                  className="w-full rounded-lg bg-white/70 dark:bg-black/30 px-2.5 py-2 outline-none"
+                />
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={newTaskType}
+                  onChange={(e) => setNewTaskType(e.target.value as 'daily' | 'bonus')}
+                  className="rounded-lg bg-white/70 dark:bg-black/30 px-2 py-2 outline-none font-bold"
+                >
+                  <option value="daily">{lang === 'ar' ? 'يومية' : 'Daily'}</option>
+                  <option value="bonus">{lang === 'ar' ? 'إضافية' : 'Bonus'}</option>
+                </select>
+                <button type="submit" className="skeuo-btn skeuo-btn-maroon px-3.5 py-2 flex-1">
+                  <Plus className="w-3.5 h-3.5 text-[#FAE084]" />
+                  <span>{lang === 'ar' ? 'إضافة' : 'Add'}</span>
+                </button>
+              </div>
+            </form>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pe-1">
+              {tasks.map((tk, tIdx) => (
+                <div key={tk.id} className="skeuo-inset rounded-2xl p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <input
+                      type="text"
+                      value={lang === 'ar' ? tk.titleAr : tk.titleEn}
+                      onChange={(e) => {
+                        const next = [...tasks];
+                        next[tIdx] = { ...tk, titleAr: e.target.value, titleEn: e.target.value };
+                        setTasks(dataService.saveTasks(next));
+                        refreshConfig();
+                      }}
+                      className="flex-1 bg-transparent font-black outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = dataService.saveTasks(tasks.filter((x) => x.id !== tk.id));
+                        setTasks(updated);
+                        refreshConfig();
+                        showToast(lang === 'ar' ? 'تم حذف المهمة' : 'Task deleted');
+                      }}
+                      className="text-rose-600 hover:opacity-80 shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="px-2 py-0.5 rounded-full bg-black/10 dark:bg-black/30 font-bold">
+                      {tk.checkType} ({tk.targetCount})
+                    </span>
+                    <label className="flex items-center gap-1 font-bold">
+                      <span>{lang === 'ar' ? 'هدف:' : 'Target:'}</span>
+                      <input
+                        type="number"
+                        min={1}
+                        value={tk.targetCount}
+                        onChange={(e) => {
+                          const next = [...tasks];
+                          next[tIdx] = { ...tk, targetCount: Math.max(1, Number(e.target.value)) };
+                          setTasks(dataService.saveTasks(next));
+                          refreshConfig();
+                        }}
+                        className="w-12 rounded bg-white/70 dark:bg-black/30 px-1.5 py-0.5 text-center font-black outline-none"
+                      />
+                    </label>
+                    <label className="flex items-center gap-1 font-bold">
+                      <span>{lang === 'ar' ? 'نقاط:' : 'Pts:'}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={tk.rewardPoints}
+                        onChange={(e) => {
+                          const next = [...tasks];
+                          next[tIdx] = { ...tk, rewardPoints: Number(e.target.value) };
+                          setTasks(dataService.saveTasks(next));
+                          refreshConfig();
+                        }}
+                        className="w-14 rounded bg-white/70 dark:bg-black/30 px-1.5 py-0.5 text-center font-black outline-none"
+                      />
+                    </label>
+                    <label className="flex items-center gap-1 font-bold">
+                      <span>{lang === 'ar' ? 'وزنات:' : 'Tal:'}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={tk.rewardTalents}
+                        onChange={(e) => {
+                          const next = [...tasks];
+                          next[tIdx] = { ...tk, rewardTalents: Number(e.target.value) };
+                          setTasks(dataService.saveTasks(next));
+                          refreshConfig();
+                        }}
+                        className="w-12 rounded bg-white/70 dark:bg-black/30 px-1.5 py-0.5 text-center font-black outline-none"
+                      />
+                    </label>
+                  </div>
+                </div>
               ))}
             </div>
           </section>
