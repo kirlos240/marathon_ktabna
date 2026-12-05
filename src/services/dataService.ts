@@ -37,6 +37,12 @@ import {
   UserRole,
 } from '../types/models';
 import { getTodayLocalStr, isStageDateReached } from '../utils/dateEngine';
+import {
+  encryptForPrimaryAdmin,
+  hashPassword,
+  isHashedPassword,
+  verifyPassword,
+} from '../utils/passwordCrypto';
 
 const KEYS = {
   USERS: 'mk2_users_v1',
@@ -283,7 +289,6 @@ export const dataService = {
           .map(mapUserFromDb);
         safeWrite(KEYS.USERS, regularUsers);
 
-        // Also reconstruct any Co-Admin records embedded in users.warrior_abilities (works even before sub_admins column migration)
         const cfgNow = this.getConfig();
         const mergedSubs = new Map<string, SubAdminAccount>();
         for (const s of cfgNow.subAdmins) mergedSubs.set(s.username.trim().toLowerCase(), s);
@@ -297,6 +302,10 @@ export const dataService = {
               displayName: String(rawRow.name),
               username: String(wa.__subUsername).trim(),
               password: String(rawRow.password),
+              encryptedPassword:
+                typeof wa.__subEncPass === 'string' && wa.__subEncPass
+                  ? wa.__subEncPass
+                  : undefined,
               active: wa.__subActive !== false,
               permissions: (wa.__subPerms as AdminPermissions) || {
                 schedule: false,
@@ -468,7 +477,7 @@ export const dataService = {
           password: u.password,
           role: u.role,
           approval_status: u.approvalStatus,
-          team_id: u.teamId,
+          team_id: u.teamId || null,
           points: u.points,
           talents: u.talents,
           current_stage: u.currentStage,
@@ -494,6 +503,7 @@ export const dataService = {
       return { ok: false, error: String(err) };
     }
   },
+
   // Preferences
   getTheme(): ThemeMode {
     return localStorage.getItem(KEYS.THEME) === 'dark' ? 'dark' : 'light';
@@ -571,7 +581,6 @@ export const dataService = {
       };
     }
 
-    // Fallback: also allow any User with role === 'admin' (e.g. promoted via role dropdown) using name or playerCode
     const adminUser = this.getAllUsers().find(
       (usr) =>
         usr.role === 'admin' &&
@@ -600,7 +609,107 @@ export const dataService = {
   },
   async authenticateAdminAsync(username: string, password: string): Promise<AdminSession | null> {
     await this.hydrateFromSupabase();
-    return this.authenticateAdmin(username, password);
+    const cfg = this.getConfig();
+    const u = username.trim().toLowerCase();
+    const p = password.trim();
+    if (!u || !p) return null;
+
+    const allPermissions: AdminPermissions = {
+      schedule: true,
+      stages: true,
+      customization: true,
+      teams: true,
+      players: true,
+      branding: true,
+    };
+
+    const envUser = (import.meta.env.VITE_ADMIN_USERNAME as string | undefined) || 'kirlos';
+    const envPass = (import.meta.env.VITE_ADMIN_PASSWORD as string | undefined) || 'ADMIN43';
+    const matchesOwner = u === envUser.trim().toLowerCase() && p === envPass.trim();
+    const matchesPrimaryConfig =
+      u === cfg.adminUsername.trim().toLowerCase() &&
+      (await verifyPassword(p, cfg.adminPassword));
+
+    if (matchesOwner || matchesPrimaryConfig) {
+      if (matchesPrimaryConfig && !isHashedPassword(cfg.adminPassword)) {
+        const hashed = await hashPassword(p);
+        this.saveConfig({ ...cfg, adminPassword: hashed });
+      }
+      return {
+        isPrimary: true,
+        adminId: 'primary-owner',
+        displayName: cfg.adminUsername || envUser,
+        username: u,
+        permissions: allPermissions,
+      };
+    }
+
+    for (const sub of cfg.subAdmins) {
+      if (sub.active && sub.username.trim().toLowerCase() === u) {
+        const ok = await verifyPassword(p, sub.password);
+        if (ok) {
+          if (!isHashedPassword(sub.password)) {
+            const hashed = await hashPassword(p);
+            this.updateSubAdmin(sub.id, { password: hashed });
+          }
+          return {
+            isPrimary: false,
+            adminId: sub.id,
+            displayName: sub.displayName,
+            username: sub.username,
+            permissions: sub.permissions,
+          };
+        }
+      }
+    }
+
+    for (const usr of this.getAllUsers()) {
+      if (
+        usr.role === 'admin' &&
+        usr.approvalStatus !== 'rejected' &&
+        (usr.playerCode.trim().toLowerCase() === u || usr.name.trim().toLowerCase() === u)
+      ) {
+        const ok = await verifyPassword(p, usr.password);
+        if (ok) {
+          if (!isHashedPassword(usr.password)) {
+            const hashed = await hashPassword(p);
+            this.updateUser({ ...usr, password: hashed });
+          }
+          return {
+            isPrimary: false,
+            adminId: usr.id,
+            displayName: usr.name,
+            username: usr.playerCode,
+            permissions: {
+              schedule: false,
+              stages: true,
+              customization: false,
+              teams: true,
+              players: true,
+              branding: false,
+            },
+          };
+        }
+      }
+    }
+
+    return null;
+  },
+  async updatePrimaryAdminCredentials(
+    username: string,
+    newPlainPassword?: string
+  ): Promise<AppConfig> {
+    const cfg = this.getConfig();
+    const nextUsername = username.trim() || cfg.adminUsername;
+    const nextPassword =
+      newPlainPassword && newPlainPassword.trim().length >= 4
+        ? await hashPassword(newPlainPassword.trim())
+        : cfg.adminPassword;
+    return this.saveConfig({
+      ...cfg,
+      adminUsername: nextUsername,
+      adminPassword: nextPassword,
+    });
   },
   syncSubAdminToUsersTable(sub: SubAdminAccount): void {
     if (!isSupabaseConfigured || !supabase) return;
@@ -630,6 +739,7 @@ export const dataService = {
         __subUsername: sub.username.trim(),
         __subActive: sub.active,
         __subPerms: sub.permissions,
+        __subEncPass: sub.encryptedPassword || '',
       },
     };
     void supabase
@@ -666,16 +776,24 @@ export const dataService = {
     }
     return cfg;
   },
-  addOrPromoteSubAdmin(payload: {
+  async addOrPromoteSubAdmin(payload: {
     linkedUserId?: string;
     displayName: string;
     username: string;
     password: string;
     permissions: AdminPermissions;
-  }): { config: AppConfig; created?: SubAdminAccount; error?: string } {
+  }): Promise<{ config: AppConfig; created?: SubAdminAccount; error?: string }> {
     const cfg = this.getConfig();
     const uname = payload.username.trim().toLowerCase();
-    if (!uname || payload.password.trim().length < 4 || !payload.displayName.trim()) {
+    const existingLinked = payload.linkedUserId
+      ? this.getAllUsers().find((u) => u.id === payload.linkedUserId)
+      : undefined;
+
+    const rawPass = payload.password.trim();
+    if (!uname || !payload.displayName.trim() || (!existingLinked && rawPass.length < 4)) {
+      return { config: cfg, error: 'INVALID_FIELDS' };
+    }
+    if (rawPass.length > 0 && rawPass.length < 4) {
       return { config: cfg, error: 'INVALID_FIELDS' };
     }
     if (
@@ -684,12 +802,21 @@ export const dataService = {
     ) {
       return { config: cfg, error: 'USERNAME_TAKEN' };
     }
+
+    const hashedPassword =
+      rawPass.length >= 4
+        ? await hashPassword(rawPass)
+        : existingLinked!.password;
+    const encryptedPassword =
+      rawPass.length >= 4 ? await encryptForPrimaryAdmin(rawPass) : undefined;
+
     const newSub: SubAdminAccount = {
       id: `subadmin-${Date.now()}`,
       linkedUserId: payload.linkedUserId || undefined,
       displayName: payload.displayName.trim(),
       username: payload.username.trim(),
-      password: payload.password.trim(),
+      password: hashedPassword,
+      encryptedPassword,
       active: true,
       permissions: payload.permissions,
       createdAt: new Date().toISOString(),
@@ -710,6 +837,15 @@ export const dataService = {
     const updatedSub = nextSubs.find((s) => s.id === subId);
     if (updatedSub) this.syncSubAdminToUsersTable(updatedSub);
     return this.saveConfig({ ...cfg, subAdmins: nextSubs });
+  },
+  async updateSubAdminPassword(subId: string, newPlainPassword: string): Promise<AppConfig> {
+    const clean = newPlainPassword.trim();
+    if (clean.length < 4) return this.getConfig();
+    const [hashed, enc] = await Promise.all([
+      hashPassword(clean),
+      encryptForPrimaryAdmin(clean),
+    ]);
+    return this.updateSubAdmin(subId, { password: hashed, encryptedPassword: enc });
   },
   removeSubAdmin(subId: string): AppConfig {
     const cfg = this.getConfig();
@@ -858,7 +994,7 @@ export const dataService = {
   // Teams
   getTeams(): Team[] {
     const stored = safeRead<Team[] | null>(KEYS.TEAMS, null);
-    if (!stored) {
+    if (stored === null) {
       safeWrite(KEYS.TEAMS, TEAMS);
       return TEAMS;
     }
@@ -868,12 +1004,12 @@ export const dataService = {
     safeWrite(KEYS.TEAMS, teams);
     return teams;
   },
-  createTeam(team: Omit<Team, 'id'>): Team[] {
+  async createTeam(team: Omit<Team, 'id'>): Promise<Team[]> {
     const next: Team = { ...team, id: `team-${Date.now()}` };
     const updated = [...this.getTeams(), next];
     this.saveTeams(updated);
     if (isSupabaseConfigured && supabase) {
-      void supabase.from('teams').upsert({
+      const { error } = await supabase.from('teams').upsert({
         id: next.id,
         name_ar: next.nameAr,
         name_en: next.nameEn,
@@ -882,14 +1018,17 @@ export const dataService = {
         emblem_color: next.emblemColor,
         logo_url: next.logoUrl,
       });
+      if (error) console.error('Create team error:', error.message);
     }
     return updated;
   },
-  deleteTeam(teamId: string): Team[] {
+  async deleteTeam(teamId: string): Promise<Team[]> {
     const updated = this.getTeams().filter((t) => t.id !== teamId);
     this.saveTeams(updated);
     if (isSupabaseConfigured && supabase) {
-      void supabase.from('teams').delete().eq('id', teamId);
+      await supabase.from('users').update({ team_id: null }).eq('team_id', teamId);
+      const { error } = await supabase.from('teams').delete().eq('id', teamId);
+      if (error) console.error('Delete team error:', error.message);
     }
     return updated;
   },
@@ -974,6 +1113,49 @@ export const dataService = {
       localStorage.removeItem(KEYS.CURRENT_USER_ID);
     }
   },
+  async upsertUserToSupabase(updated: User): Promise<{ ok: boolean; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) return { ok: false, error: 'NOT_CONFIGURED' };
+    const payload = {
+      id: updated.id,
+      player_code: updated.playerCode,
+      name: updated.name,
+      whatsapp: updated.whatsapp,
+      email: updated.email,
+      password: updated.password,
+      role: updated.role,
+      approval_status: updated.approvalStatus,
+      team_id: updated.teamId || null,
+      points: updated.points,
+      talents: updated.talents,
+      current_stage: updated.currentStage,
+      daily_streak: updated.dailyStreak,
+      answer_streak: updated.answerStreak,
+      last_completed_date: updated.lastCompletedDate,
+      warrior_abilities: updated.warriorAbilities,
+      warrior_stats: updated.warriorStats,
+      unlocked_witnesses: updated.unlockedWitnesses,
+      completed_stages: updated.completedStages,
+      claimed_readings: updated.claimedReadings,
+      claimed_tasks: updated.claimedTasks,
+      redeemed_coupons: updated.redeemedCoupons,
+      inventory: updated.inventory,
+      favorites: updated.favorites,
+      finisher_rank: updated.finisherRank,
+      onboarding_seen: updated.onboardingSeen,
+    };
+    const { error } = await supabase.from('users').upsert(payload);
+    if (error) {
+      console.error('Supabase User Upsert Error:', error.message, error.details);
+      if (payload.team_id !== null) {
+        const retry = await supabase.from('users').upsert({ ...payload, team_id: null });
+        if (!retry.error) return { ok: true };
+        console.error('Retry Upsert Error:', retry.error.message);
+        return { ok: false, error: retry.error.message };
+      }
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  },
   updateUser(updated: User): User {
     const users = this.getAllUsers();
     const idx = users.findIndex((u) => u.id === updated.id);
@@ -983,37 +1165,7 @@ export const dataService = {
       users.push(updated);
     }
     this.saveAllUsers(users);
-
-    if (isSupabaseConfigured && supabase) {
-      void supabase.from('users').upsert({
-        id: updated.id,
-        player_code: updated.playerCode,
-        name: updated.name,
-        whatsapp: updated.whatsapp,
-        email: updated.email,
-        password: updated.password,
-        role: updated.role,
-        approval_status: updated.approvalStatus,
-        team_id: updated.teamId || null,
-        points: updated.points,
-        talents: updated.talents,
-        current_stage: updated.currentStage,
-        daily_streak: updated.dailyStreak,
-        answer_streak: updated.answerStreak,
-        last_completed_date: updated.lastCompletedDate,
-        warrior_abilities: updated.warriorAbilities,
-        warrior_stats: updated.warriorStats,
-        unlocked_witnesses: updated.unlockedWitnesses,
-        completed_stages: updated.completedStages,
-        claimed_readings: updated.claimedReadings,
-        claimed_tasks: updated.claimedTasks,
-        redeemed_coupons: updated.redeemedCoupons,
-        inventory: updated.inventory,
-        favorites: updated.favorites,
-        finisher_rank: updated.finisherRank,
-        onboarding_seen: updated.onboardingSeen,
-      });
-    }
+    void this.upsertUserToSupabase(updated);
     return updated;
   },
 
@@ -1030,13 +1182,16 @@ export const dataService = {
     return code;
   },
 
-  signUp(payload: {
+  async signUp(payload: {
     name: string;
     whatsapp: string;
     email: string;
     password: string;
     teamId: string;
-  }): { user?: User; error?: string } {
+  }): Promise<{ user?: User; error?: string }> {
+    if (isSupabaseConfigured && supabase) {
+      await this.hydrateFromSupabase();
+    }
     const users = this.getAllUsers();
     const trimmedName = payload.name.trim();
     const trimmedWa = payload.whatsapp.trim();
@@ -1050,6 +1205,7 @@ export const dataService = {
       return { error: 'ALREADY_EXISTS' };
     }
 
+    const hashedPassword = await hashPassword(payload.password);
     const playerCode = this.generatePlayerCode(users);
     const newUser: User = {
       id: `user-${Date.now()}`,
@@ -1057,7 +1213,7 @@ export const dataService = {
       name: trimmedName,
       whatsapp: trimmedWa,
       email: payload.email.trim(),
-      password: payload.password,
+      password: hashedPassword,
       role: 'player',
       approvalStatus: 'pending',
       teamId: payload.teamId || this.getTeams()[0]?.id || '',
@@ -1098,31 +1254,39 @@ export const dataService = {
       createdAt: new Date().toISOString(),
     };
 
-    this.updateUser(newUser);
+    const updatedUsers = [...users, newUser];
+    this.saveAllUsers(updatedUsers);
+    await this.upsertUserToSupabase(newUser);
     this.setCurrentUserId(newUser.id);
     return { user: newUser };
   },
 
-  loginWithCredentials(name: string, whatsapp: string, password: string): User | null {
-    const users = this.getAllUsers();
-    const found = users.find(
-      (u) =>
-        u.name.trim().toLowerCase() === name.trim().toLowerCase() &&
-        u.whatsapp.trim() === whatsapp.trim() &&
-        u.password === password
-    );
-    if (found) {
-      this.setCurrentUserId(found.id);
-      return found;
-    }
-    return null;
-  },
-
   async loginWithCredentialsAsync(name: string, whatsapp: string, password: string): Promise<User | null> {
-    const localFound = this.loginWithCredentials(name, whatsapp, password);
+    const matchUser = async (list: User[]): Promise<User | null> => {
+      const candidate = list.find(
+        (u) =>
+          u.name.trim().toLowerCase() === name.trim().toLowerCase() &&
+          u.whatsapp.trim() === whatsapp.trim()
+      );
+      if (!candidate) return null;
+      const ok = await verifyPassword(password, candidate.password);
+      if (!ok) return null;
+      if (!isHashedPassword(candidate.password)) {
+        const upgraded = this.updateUser({
+          ...candidate,
+          password: await hashPassword(password),
+        });
+        this.setCurrentUserId(upgraded.id);
+        return upgraded;
+      }
+      this.setCurrentUserId(candidate.id);
+      return candidate;
+    };
+
+    const localFound = await matchUser(this.getAllUsers());
     if (localFound) return localFound;
     await this.hydrateFromSupabase();
-    return this.loginWithCredentials(name, whatsapp, password);
+    return matchUser(this.getAllUsers());
   },
 
   loginWithPlayerCode(playerCode: string): User | null {
@@ -1227,7 +1391,7 @@ export const dataService = {
       correctCount: number;
       totalQuestions: number;
       rawPoints: number;
-      avgSpeedRatio: number; // 0..1
+      avgSpeedRatio: number;
       newAnswerStreak: number;
       usedTalentBooster: boolean;
     }
@@ -1297,7 +1461,6 @@ export const dataService = {
 
     const nextStage = Math.min(43, Math.max(user.currentStage, payload.stageId + 1));
 
-    // Update 4-axis Warrior Radar Stats
     const nextStats = {
       knowledge: Math.min(100, Math.round(user.warriorStats.knowledge * 0.7 + percentage * 0.35)),
       speed: Math.min(
@@ -1351,7 +1514,6 @@ export const dataService = {
     });
   },
 
-  // Boss 3 Treasure Chests (wager points, Helmet turns Darkness -> Empty, Steal Arena + Shield of Faith)
   playTreasureChest(
     user: User,
     wagerPoints: number,
@@ -1376,7 +1538,7 @@ export const dataService = {
     let netTalentsChange = 0;
 
     if (effectiveOutcome === 'light') {
-      netPointsChange = safeWager; // 2x total return -> +safeWager net
+      netPointsChange = safeWager;
       netTalentsChange = stealArenaActive ? 25 : 15;
     } else if (effectiveOutcome === 'empty') {
       netPointsChange = 0;
@@ -1384,7 +1546,6 @@ export const dataService = {
       netPointsChange = -Math.ceil(safeWager * 0.5);
     }
 
-    // Steal Arena event (50% chance rival attempts a steal)
     if (stealArenaActive) {
       const rivalStrikes = Math.random() < 0.65;
       if (rivalStrikes) {
