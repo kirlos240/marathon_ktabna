@@ -59,6 +59,13 @@ html[dir="ltr"] body {
   font-family: "Amiri", "Cairo", serif;
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
@@ -73,7 +80,16 @@ body {
       transparent 6px
     );
   min-height: 100vh;
+  min-height: 100dvh;
   transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 html.dark body {

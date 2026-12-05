@@ -28,9 +28,9 @@ export const LeaderboardPage: React.FC = () => {
   ];
 
   return (
-    <main className="mx-auto max-w-5xl px-4 pt-5 pb-28 space-y-6">
+    <main className="mx-auto max-w-5xl px-2.5 sm:px-4 pt-4 sm:pt-5 pb-28 space-y-5 sm:space-y-6">
       {/* Top 3 Podium Showcase */}
-      <section className="skeuo-leather skeuo-stitched rounded-[2rem] p-6 sm:p-8 text-center space-y-6">
+      <section className="skeuo-leather skeuo-stitched rounded-[2rem] p-4 sm:p-8 text-center space-y-5 sm:space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Crown className="w-6 h-6 text-[#FAE084]" />
@@ -64,20 +64,20 @@ export const LeaderboardPage: React.FC = () => {
         </div>
 
         {/* Top 3 Podium */}
-        <div className="grid grid-cols-3 gap-3 sm:gap-6 items-end max-w-xl mx-auto pt-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-6 items-end max-w-xl mx-auto pt-2 sm:pt-3">
           {podiumSlots.map(({ entry, place, height, medalClass }) => (
-            <div key={place} className="flex flex-col items-center">
+            <div key={place} className="flex flex-col items-center min-w-0">
               {entry && (
-                <div className="mb-3 space-y-1">
+                <div className="mb-2 sm:mb-3 space-y-1 max-w-full">
                   <div
-                    className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full mx-auto flex items-center justify-center font-black bg-gradient-to-b ${medalClass} shadow-lg`}
+                    className={`w-10 h-10 sm:w-14 sm:h-14 rounded-full mx-auto flex items-center justify-center font-black bg-gradient-to-b ${medalClass} shadow-lg`}
                   >
-                    {place === 1 ? <Crown className="w-6 h-6" /> : <Medal className="w-5 h-5" />}
+                    {place === 1 ? <Crown className="w-5 h-5 sm:w-6 sm:h-6" /> : <Medal className="w-4 h-4 sm:w-5 sm:h-5" />}
                   </div>
-                  <div className="text-xs sm:text-sm font-black text-[#FFF7E6] truncate max-w-[115px]">
+                  <div className="text-[11px] sm:text-sm font-black text-[#FFF7E6] truncate max-w-[85px] sm:max-w-[125px] mx-auto">
                     {entry.name}
                   </div>
-                  <div className="text-[11px] font-extrabold text-[#FAE084]">
+                  <div className="text-[10px] sm:text-[11px] font-extrabold text-[#FAE084]">
                     {entry.points.toLocaleString()} {t.points}
                   </div>
                 </div>

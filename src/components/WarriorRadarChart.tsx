@@ -8,12 +8,21 @@ interface WarriorRadarChartProps {
 }
 
 export const WarriorRadarChart: React.FC<WarriorRadarChartProps> = ({ stats, labels, lang }) => {
-  const cx = 140;
-  const cy = 140;
-  const maxR = 88;
+  const cx = 180;
+  const cy = 150;
+  const maxR = 74;
 
   // Top: Knowledge, Right: Speed, Bottom: Wisdom, Left: Consistency
-  const axes = [
+  const axes: Array<{
+    key: string;
+    val: number;
+    label: string;
+    dx: number;
+    dy: number;
+    tx: number;
+    ty: number;
+    anchor: 'middle' | 'start' | 'end';
+  }> = [
     {
       key: 'knowledge',
       val: stats.knowledge,
@@ -21,7 +30,8 @@ export const WarriorRadarChart: React.FC<WarriorRadarChartProps> = ({ stats, lab
       dx: 0,
       dy: -1,
       tx: cx,
-      ty: 24,
+      ty: 28,
+      anchor: 'middle',
     },
     {
       key: 'speed',
@@ -29,8 +39,9 @@ export const WarriorRadarChart: React.FC<WarriorRadarChartProps> = ({ stats, lab
       label: lang === 'ar' ? labels.speedAr : labels.speedEn,
       dx: 1,
       dy: 0,
-      tx: 252,
+      tx: 266,
       ty: cy + 4,
+      anchor: 'start',
     },
     {
       key: 'wisdom',
@@ -39,7 +50,8 @@ export const WarriorRadarChart: React.FC<WarriorRadarChartProps> = ({ stats, lab
       dx: 0,
       dy: 1,
       tx: cx,
-      ty: 262,
+      ty: 274,
+      anchor: 'middle',
     },
     {
       key: 'consistency',
@@ -47,8 +59,9 @@ export const WarriorRadarChart: React.FC<WarriorRadarChartProps> = ({ stats, lab
       label: lang === 'ar' ? labels.consistencyAr : labels.consistencyEn,
       dx: -1,
       dy: 0,
-      tx: 28,
+      tx: 94,
       ty: cy + 4,
+      anchor: 'end',
     },
   ];
 
@@ -62,8 +75,8 @@ export const WarriorRadarChart: React.FC<WarriorRadarChartProps> = ({ stats, lab
     .join(' ');
 
   return (
-    <div className="flex flex-col items-center">
-      <svg viewBox="0 0 280 280" className="w-full max-w-[280px] h-auto overflow-visible">
+    <div className="flex flex-col items-center w-full">
+      <svg viewBox="0 0 360 300" className="w-full max-w-[330px] h-auto">
         <defs>
           <radialGradient id="radarGoldGrad" cx="50%" cy="50%" r="60%">
             <stop offset="0%" stopColor="#FAE084" stopOpacity="0.68" />
@@ -130,7 +143,7 @@ export const WarriorRadarChart: React.FC<WarriorRadarChartProps> = ({ stats, lab
               <text
                 x={a.tx}
                 y={a.ty}
-                textAnchor="middle"
+                textAnchor={a.anchor}
                 className="fill-[#5C162E] dark:fill-[#FAE084] text-[12px] font-black"
               >
                 {a.label} ({a.val})

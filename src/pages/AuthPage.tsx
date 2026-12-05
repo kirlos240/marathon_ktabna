@@ -73,10 +73,14 @@ export const AuthPage: React.FC = () => {
     }
   };
 
-  const handleCredsLogin = (e: React.FormEvent) => {
+  const handleCredsLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    const found = dataService.loginWithCredentials(loginName, loginWhatsapp, loginPassword);
+    const found = await dataService.loginWithCredentialsAsync(
+      loginName,
+      loginWhatsapp,
+      loginPassword
+    );
     if (!found) {
       setErrorMsg(
         lang === 'ar'
@@ -90,10 +94,10 @@ export const AuthPage: React.FC = () => {
     navigate('/map');
   };
 
-  const handleCodeLogin = (e: React.FormEvent) => {
+  const handleCodeLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    const found = dataService.loginWithPlayerCode(playerCodeInput);
+    const found = await dataService.loginWithPlayerCodeAsync(playerCodeInput);
     if (!found) {
       setErrorMsg(
         lang === 'ar'
@@ -114,8 +118,8 @@ export const AuthPage: React.FC = () => {
   };
 
   return (
-    <main className="mx-auto max-w-xl px-4 py-8">
-      <div className="skeuo-parchment skeuo-stitched rounded-[2rem] p-6 sm:p-8">
+    <main className="mx-auto max-w-xl px-3 sm:px-4 py-5 sm:py-8">
+      <div className="skeuo-parchment skeuo-stitched rounded-[2rem] p-4 sm:p-8">
         <div className="flex flex-col items-center text-center mb-6">
           <div className="w-16 h-16 rounded-full skeuo-brass p-0.5 mb-3">
             <img
@@ -302,7 +306,7 @@ export const AuthPage: React.FC = () => {
                     <KeyRound className="w-4 h-4" />
                     <span>{t.loginMethodCode}</span>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-2">
                     <input
                       type="text"
                       required
@@ -311,9 +315,9 @@ export const AuthPage: React.FC = () => {
                       value={playerCodeInput}
                       onChange={(e) => setPlayerCodeInput(e.target.value.toUpperCase())}
                       placeholder="K7M2OX"
-                      className="flex-1 rounded-xl bg-black/35 border border-[#D4AF37]/40 px-3.5 py-2.5 text-base font-black tracking-widest uppercase text-[#FAE084] outline-none"
+                      className="flex-1 min-w-0 rounded-xl bg-black/35 border border-[#D4AF37]/40 px-3 py-2.5 text-base font-black tracking-widest uppercase text-[#FAE084] outline-none"
                     />
-                    <button type="submit" className="skeuo-btn skeuo-btn-gold px-5 py-2.5 text-xs">
+                    <button type="submit" className="skeuo-btn skeuo-btn-gold px-4 sm:px-5 py-2.5 text-xs shrink-0">
                       {t.ctaLogin}
                     </button>
                   </div>

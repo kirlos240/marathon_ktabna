@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   Calendar,
@@ -66,7 +66,7 @@ const DEFAULT_SUB_PERMS: AdminPermissions = {
 };
 
 export const AdminPage: React.FC = () => {
-  const { config, setConfig, stages, refreshStages, lang, t, messages, refreshMessages } =
+  const { config, setConfig, refreshConfig, stages, refreshStages, lang, t, messages, refreshMessages } =
     useApp();
 
   const [session, setSession] = useState<AdminSession | null>(() => {
@@ -79,6 +79,7 @@ export const AdminPage: React.FC = () => {
   });
   const [usernameInput, setUsernameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
+  const [verifying, setVerifying] = useState(false);
   const [gateError, setGateError] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>('schedule');
   const [toast, setToast] = useState<string | null>(null);
@@ -89,6 +90,11 @@ export const AdminPage: React.FC = () => {
   const [subUsername, setSubUsername] = useState('');
   const [subPassword, setSubPassword] = useState('');
   const [subPerms, setSubPerms] = useState<AdminPermissions>(DEFAULT_SUB_PERMS);
+  const [lastCreatedCreds, setLastCreatedCreds] = useState<{
+    displayName: string;
+    username: string;
+    password: string;
+  } | null>(null);
 
   // Schedule & Global Controls state
   const [newAdminUser, setNewAdminUser] = useState(config.adminUsername);
@@ -132,34 +138,51 @@ export const AdminPage: React.FC = () => {
   const [users, setUsers] = useState(() => dataService.getAllUsers());
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
+  // Sync admin lists after initial Supabase hydration completes
+  useEffect(() => {
+    setUsers(dataService.getAllUsers());
+    setTeams(dataService.getTeams());
+    setReports(dataService.getReports());
+    setStoreItems(dataService.getStoreItems());
+    setCoupons(dataService.getCoupons());
+  }, [config, stages]);
+
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 2500);
   };
 
-  const handleUnlock = (e: React.FormEvent) => {
+  const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
-    const authSession = dataService.authenticateAdmin(usernameInput, passwordInput);
-    if (authSession) {
-      sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(authSession));
-      setSession(authSession);
-      setGateError(false);
-      // Select first permitted tab automatically
-      const order: Array<'schedule' | 'stages' | 'customization' | 'teams' | 'players'> = [
-        'schedule',
-        'stages',
-        'customization',
-        'teams',
-        'players',
-      ];
-      const firstPermitted = order.find((k) =>
-        k === 'schedule'
-          ? authSession.permissions.schedule || authSession.permissions.branding
-          : authSession.permissions[k]
-      );
-      if (firstPermitted) setActiveTab(firstPermitted);
-    } else {
-      setGateError(true);
+    setVerifying(true);
+    setGateError(false);
+    try {
+      const authSession = await dataService.authenticateAdminAsync(usernameInput, passwordInput);
+      refreshConfig();
+      refreshStages();
+      setUsers(dataService.getAllUsers());
+      if (authSession) {
+        sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(authSession));
+        setSession(authSession);
+        setGateError(false);
+        const order: Array<'schedule' | 'stages' | 'customization' | 'teams' | 'players'> = [
+          'schedule',
+          'stages',
+          'customization',
+          'teams',
+          'players',
+        ];
+        const firstPermitted = order.find((k) =>
+          k === 'schedule'
+            ? authSession.permissions.schedule || authSession.permissions.branding
+            : authSession.permissions[k]
+        );
+        if (firstPermitted) setActiveTab(firstPermitted);
+      } else {
+        setGateError(true);
+      }
+    } finally {
+      setVerifying(false);
     }
   };
 
@@ -339,15 +362,24 @@ export const AdminPage: React.FC = () => {
   // Live-resolve permissions in case Main Admin updated a Co-Admin while logged in
   const activeSub =
     session && !session.isPrimary
-      ? config.subAdmins.find((s) => s.id === session.adminId && s.active)
+      ? config.subAdmins.find((s) => s.id === session.adminId)
       : null;
 
-  const isSessionValid = Boolean(session && (session.isPrimary || activeSub));
+  const fallbackAdminUser =
+    session && !session.isPrimary && !activeSub
+      ? users.find(
+          (u) => u.id === session.adminId && u.role === 'admin' && u.approvalStatus !== 'rejected'
+        )
+      : null;
+
+  const isSessionValid = Boolean(
+    session && (session.isPrimary || (activeSub && activeSub.active) || fallbackAdminUser)
+  );
 
   if (!isSessionValid || !session) {
     return (
-      <main className="mx-auto max-w-md px-4 py-12">
-        <div className="skeuo-parchment skeuo-stitched rounded-[2rem] p-7 text-center space-y-5">
+      <main className="mx-auto max-w-md px-3 sm:px-4 py-8 sm:py-12">
+        <div className="skeuo-parchment skeuo-stitched rounded-[2rem] p-5 sm:p-7 text-center space-y-5">
           <div className="w-16 h-16 rounded-full skeuo-maroon-panel flex items-center justify-center mx-auto">
             <Lock className="w-7 h-7 text-[#FAE084]" />
           </div>
@@ -358,20 +390,22 @@ export const AdminPage: React.FC = () => {
 
           <form onSubmit={handleUnlock} className="space-y-3">
             <div className="skeuo-inset rounded-xl flex items-center px-3">
-              <UserIcon className="w-4 h-4 text-[#D4AF37]" />
+              <UserIcon className="w-4 h-4 text-[#D4AF37] shrink-0" />
               <input
                 type="text"
                 required
                 dir="ltr"
+                autoCapitalize="none"
+                autoCorrect="off"
                 value={usernameInput}
                 onChange={(e) => setUsernameInput(e.target.value)}
                 placeholder={lang === 'ar' ? 'اسم المستخدم (Username)' : 'Admin Username'}
-                className="w-full bg-transparent px-3 py-3 text-sm font-bold outline-none"
+                className="w-full min-w-0 bg-transparent px-3 py-3 text-sm font-bold outline-none"
               />
             </div>
 
             <div className="skeuo-inset rounded-xl flex items-center px-3">
-              <KeyRound className="w-4 h-4 text-[#D4AF37]" />
+              <KeyRound className="w-4 h-4 text-[#D4AF37] shrink-0" />
               <input
                 type="password"
                 required
@@ -379,7 +413,7 @@ export const AdminPage: React.FC = () => {
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
                 placeholder={lang === 'ar' ? 'كلمة المرور (Password)' : 'Admin Password'}
-                className="w-full bg-transparent px-3 py-3 text-sm font-bold outline-none"
+                className="w-full min-w-0 bg-transparent px-3 py-3 text-sm font-bold outline-none"
               />
             </div>
 
@@ -390,9 +424,19 @@ export const AdminPage: React.FC = () => {
                   : 'Invalid username or password'}
               </p>
             )}
-            <button type="submit" className="skeuo-btn skeuo-btn-maroon w-full py-3 text-sm">
+            <button
+              type="submit"
+              disabled={verifying}
+              className="skeuo-btn skeuo-btn-maroon w-full py-3 text-sm"
+            >
               <Shield className="w-4 h-4 text-[#FAE084]" />
-              <span>{t.adminAccessBtn}</span>
+              <span>
+                {verifying
+                  ? lang === 'ar'
+                    ? 'جاري التحقق...'
+                    : 'Verifying...'
+                  : t.adminAccessBtn}
+              </span>
             </button>
           </form>
         </div>
@@ -409,7 +453,9 @@ export const AdminPage: React.FC = () => {
         players: true,
         branding: true,
       }
-    : activeSub!.permissions;
+    : activeSub
+      ? activeSub.permissions
+      : session.permissions;
 
   const pendingUsers = users.filter((u) => u.approvalStatus === 'pending');
 
@@ -473,9 +519,9 @@ export const AdminPage: React.FC = () => {
     : adminTabs[0]?.id || 'schedule';
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-6 space-y-6">
+    <main className="mx-auto max-w-6xl px-3 sm:px-4 py-4 sm:py-6 space-y-5 sm:space-y-6">
       {/* Header Banner (No manual Supabase sync button) */}
-      <section className="skeuo-maroon-panel skeuo-stitched rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <section className="skeuo-maroon-panel skeuo-stitched rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl skeuo-brass flex items-center justify-center">
             <Shield className="w-6 h-6 text-[#2C1A0E]" />
@@ -564,7 +610,7 @@ export const AdminPage: React.FC = () => {
       )}
 
       {/* Navigation Tabs */}
-      <div className="skeuo-inset rounded-2xl p-1.5 flex flex-wrap gap-1.5">
+      <div className="skeuo-inset rounded-2xl p-1.5 flex overflow-x-auto no-scrollbar sm:flex-wrap gap-1.5">
         {adminTabs.map((tab) => {
           const Icon = tab.icon;
           const active = currentTab === tab.id;
@@ -573,11 +619,11 @@ export const AdminPage: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 min-w-[130px] py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`shrink-0 whitespace-nowrap sm:flex-1 sm:min-w-[130px] py-2 sm:py-2.5 px-3 rounded-xl text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
                 active ? 'skeuo-btn-maroon text-white' : 'text-[#5A3E35] dark:text-[#D7C3AE]'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-4 h-4 shrink-0" />
               <span>{lang === 'ar' ? tab.labelAr : tab.labelEn}</span>
               {Boolean(tab.badge) && (
                 <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-[#2C1A0E] text-[10px] font-black">
@@ -801,11 +847,11 @@ export const AdminPage: React.FC = () => {
               <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
                 {lang === 'ar' ? 'إدارة المراحل والأصحاح والأسئلة' : 'Stages, Chapters & Questions'}
               </h2>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <select
                   value={editingStageId}
                   onChange={(e) => handleSelectStageToEdit(Number(e.target.value))}
-                  className="skeuo-inset rounded-xl px-3 py-2 text-xs font-black outline-none"
+                  className="skeuo-inset rounded-xl px-3 py-2 text-xs font-black outline-none min-w-0 flex-1 sm:flex-none max-w-full"
                 >
                   {stages.map((s) => (
                     <option key={s.id} value={s.id} className="dark:bg-[#24161b]">
@@ -816,7 +862,7 @@ export const AdminPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setNewStageModalOpen(true)}
-                  className="skeuo-btn skeuo-btn-gold px-3 py-2 text-xs"
+                  className="skeuo-btn skeuo-btn-gold px-3 py-2 text-xs shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{lang === 'ar' ? 'مرحلة جديدة' : 'New'}</span>
@@ -1084,7 +1130,7 @@ export const AdminPage: React.FC = () => {
                           className="w-full rounded-lg bg-white/70 dark:bg-black/30 px-2.5 py-1.5 outline-none"
                         />
 
-                        <div className="grid grid-cols-3 gap-1.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                           {q.choicesAr.map((ch, cIdx) => (
                             <input
                               key={cIdx}
@@ -1183,7 +1229,7 @@ export const AdminPage: React.FC = () => {
             </h2>
             <div className="space-y-2 text-xs">
               {config.ranks.map((rk, idx) => (
-                <div key={rk.tier} className="skeuo-inset rounded-xl p-2.5 grid grid-cols-3 gap-2">
+                <div key={rk.tier} className="skeuo-inset rounded-xl p-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="text"
                     value={rk.nameAr}
@@ -1733,7 +1779,16 @@ export const AdminPage: React.FC = () => {
                   showToast(lang === 'ar' ? 'اسم المستخدم مستخدم بالفعل' : 'Username already exists');
                   return;
                 }
-                setConfig(res.config);
+                setLastCreatedCreds(
+                  res.created
+                    ? {
+                        displayName: res.created.displayName,
+                        username: res.created.username,
+                        password: res.created.password,
+                      }
+                    : null
+                );
+                refreshConfig();
                 setUsers(dataService.getAllUsers());
                 setSelectedPromoteUserId('');
                 setSubDisplayName('');
@@ -1791,13 +1846,15 @@ export const AdminPage: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <label className="font-extrabold block mb-1">Username</label>
                   <input
                     type="text"
                     required
                     dir="ltr"
+                    autoCapitalize="none"
+                    autoCorrect="off"
                     value={subUsername}
                     onChange={(e) => setSubUsername(e.target.value)}
                     placeholder="mina_admin"
@@ -1844,6 +1901,20 @@ export const AdminPage: React.FC = () => {
                 <Plus className="w-4 h-4 text-[#FAE084]" />
                 <span>{lang === 'ar' ? 'إضافة الأدمن بالصلاحيات' : 'Save Co-Admin'}</span>
               </button>
+
+              {lastCreatedCreds && (
+                <div className="rounded-2xl bg-emerald-700/15 border border-emerald-600/40 p-3 space-y-1 text-xs">
+                  <div className="font-black text-emerald-800 dark:text-emerald-300">
+                    {lang === 'ar'
+                      ? `تم حفظ بيانات دخول ${lastCreatedCreds.displayName}:`
+                      : `Created Co-Admin credentials:`}
+                  </div>
+                  <div className="font-bold" dir="ltr">
+                    Username: <code>{lastCreatedCreds.username}</code> • Password:{' '}
+                    <code>{lastCreatedCreds.password}</code>
+                  </div>
+                </div>
+              )}
             </form>
           </section>
 
@@ -1877,9 +1948,10 @@ export const AdminPage: React.FC = () => {
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() =>
-                            setConfig(dataService.updateSubAdmin(sub.id, { active: !sub.active }))
-                          }
+                          onClick={() => {
+                            dataService.updateSubAdmin(sub.id, { active: !sub.active });
+                            refreshConfig();
+                          }}
                           className={`skeuo-btn px-3 py-1 text-[11px] ${
                             sub.active ? 'skeuo-btn-gold' : 'skeuo-btn-parchment'
                           }`}
@@ -1896,7 +1968,8 @@ export const AdminPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => {
-                            setConfig(dataService.removeSubAdmin(sub.id));
+                            dataService.removeSubAdmin(sub.id);
+                            refreshConfig();
                             setUsers(dataService.getAllUsers());
                             showToast(lang === 'ar' ? 'تمت إزالة الأدمن المساعد' : 'Co-Admin removed');
                           }}
@@ -1913,16 +1986,15 @@ export const AdminPage: React.FC = () => {
                           <input
                             type="checkbox"
                             checked={sub.permissions[pm.key]}
-                            onChange={(e) =>
-                              setConfig(
-                                dataService.updateSubAdmin(sub.id, {
-                                  permissions: {
-                                    ...sub.permissions,
-                                    [pm.key]: e.target.checked,
-                                  },
-                                })
-                              )
-                            }
+                            onChange={(e) => {
+                              dataService.updateSubAdmin(sub.id, {
+                                permissions: {
+                                  ...sub.permissions,
+                                  [pm.key]: e.target.checked,
+                                },
+                              });
+                              refreshConfig();
+                            }}
                             className="w-3.5 h-3.5 accent-[#5C162E]"
                           />
                           <span>{lang === 'ar' ? pm.labelAr : pm.labelEn}</span>
@@ -1939,10 +2011,10 @@ export const AdminPage: React.FC = () => {
 
       {/* ADD NEW STAGE MODAL */}
       {newStageModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75">
           <form
             onSubmit={handleCreateNewStage}
-            className="skeuo-parchment skeuo-stitched w-full max-w-md rounded-3xl p-6 space-y-4 text-xs"
+            className="skeuo-parchment skeuo-stitched w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-3xl p-5 sm:p-6 space-y-4 text-xs"
           >
             <h3 className="text-lg font-black text-[#5C162E] dark:text-[#FAE084]">
               {lang === 'ar' ? 'إضافة مرحلة جديدة' : 'Add New Stage'}

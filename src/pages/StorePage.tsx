@@ -89,9 +89,9 @@ export const StorePage: React.FC = () => {
   };
 
   return (
-    <main className="mx-auto max-w-5xl px-4 pt-5 pb-28 space-y-6">
+    <main className="mx-auto max-w-5xl px-2.5 sm:px-4 pt-4 sm:pt-5 pb-28 space-y-5 sm:space-y-6">
       {/* Store Header & Coin Pouch */}
-      <section className="skeuo-parchment skeuo-stitched rounded-[2rem] p-6 flex flex-wrap items-center justify-between gap-4">
+      <section className="skeuo-parchment skeuo-stitched rounded-[2rem] p-4 sm:p-6 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <div className="w-14 h-14 rounded-2xl skeuo-maroon-panel flex items-center justify-center shrink-0">
             <ShoppingBag className="w-7 h-7 text-[#FAE084]" />
@@ -203,16 +203,16 @@ export const StorePage: React.FC = () => {
             </div>
           </div>
 
-          <form onSubmit={handleRedeem} className="flex items-center gap-2 flex-1 max-w-md">
+          <form onSubmit={handleRedeem} className="flex items-center gap-2 flex-1 max-w-md w-full">
             <input
               type="text"
               dir="ltr"
               value={couponInput}
               onChange={(e) => setCouponInput(e.target.value)}
               placeholder={t.couponPlaceholder}
-              className="w-full rounded-xl bg-black/35 border border-[#D4AF37]/40 px-3.5 py-2.5 text-sm font-bold text-[#FAE084] placeholder:text-[#C9B596]/60 outline-none uppercase"
+              className="flex-1 min-w-0 rounded-xl bg-black/35 border border-[#D4AF37]/40 px-3 sm:px-3.5 py-2.5 text-sm font-bold text-[#FAE084] placeholder:text-[#C9B596]/60 outline-none uppercase"
             />
-            <button type="submit" className="skeuo-btn skeuo-btn-gold px-5 py-2.5 text-xs shrink-0">
+            <button type="submit" className="skeuo-btn skeuo-btn-gold px-4 sm:px-5 py-2.5 text-xs shrink-0">
               {t.redeemBtn}
             </button>
           </form>

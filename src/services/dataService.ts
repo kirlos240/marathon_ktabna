@@ -171,6 +171,7 @@ function createDemoVeteranUser(): User {
 }
 
 function mapUserFromDb(row: Record<string, unknown>): User {
+  const rawAbilities = (row.warrior_abilities as Record<string, unknown>) || {};
   return {
     id: String(row.id),
     playerCode: String(row.player_code),
@@ -187,11 +188,11 @@ function mapUserFromDb(row: Record<string, unknown>): User {
     dailyStreak: Number(row.daily_streak ?? 0),
     answerStreak: Number(row.answer_streak ?? 0),
     lastCompletedDate: row.last_completed_date ? String(row.last_completed_date) : null,
-    warriorAbilities: (row.warrior_abilities as User['warriorAbilities']) || {
-      shieldOfFaith: 1,
-      swordOfSpirit: 1,
-      beltOfTruth: 1,
-      helmetOfSalvation: 1,
+    warriorAbilities: {
+      shieldOfFaith: Number(rawAbilities.shieldOfFaith ?? 1),
+      swordOfSpirit: Number(rawAbilities.swordOfSpirit ?? 1),
+      beltOfTruth: Number(rawAbilities.beltOfTruth ?? 1),
+      helmetOfSalvation: Number(rawAbilities.helmetOfSalvation ?? 1),
     },
     warriorStats: (row.warrior_stats as User['warriorStats']) || {
       knowledge: 25,
@@ -244,6 +245,11 @@ export const dataService = {
       if (cfgRes.data) {
         const d = cfgRes.data;
         const current = this.getConfig();
+        const remoteSubs = Array.isArray(d.sub_admins) ? (d.sub_admins as SubAdminAccount[]) : [];
+        const mergedMap = new Map<string, SubAdminAccount>();
+        for (const s of current.subAdmins) mergedMap.set(s.username.toLowerCase(), s);
+        for (const s of remoteSubs) mergedMap.set(s.username.toLowerCase(), s);
+
         safeWrite(KEYS.CONFIG, {
           ...current,
           marathonStartDate: d.marathon_start_date || current.marathonStartDate,
@@ -255,7 +261,7 @@ export const dataService = {
           ranks: Array.isArray(d.rank_names) && d.rank_names.length ? d.rank_names : current.ranks,
           statLabels:
             d.stat_names && Object.keys(d.stat_names).length ? d.stat_names : current.statLabels,
-          subAdmins: Array.isArray(d.sub_admins) ? d.sub_admins : current.subAdmins,
+          subAdmins: Array.from(mergedMap.values()),
         });
       }
 
@@ -333,7 +339,42 @@ export const dataService = {
       }
 
       if (usersRes.data && usersRes.data.length > 0) {
-        safeWrite(KEYS.USERS, usersRes.data.map(mapUserFromDb));
+        const regularUsers = (usersRes.data as Array<Record<string, unknown>>)
+          .filter((r) => !String(r.id).startsWith('subadmin-'))
+          .map(mapUserFromDb);
+        if (regularUsers.length > 0) {
+          safeWrite(KEYS.USERS, regularUsers);
+        }
+
+        // Also reconstruct any Co-Admin records embedded in users.warrior_abilities (works even before sub_admins column migration)
+        const cfgNow = this.getConfig();
+        const mergedSubs = new Map<string, SubAdminAccount>();
+        for (const s of cfgNow.subAdmins) mergedSubs.set(s.username.trim().toLowerCase(), s);
+
+        for (const rawRow of usersRes.data as Array<Record<string, unknown>>) {
+          const wa = (rawRow.warrior_abilities as Record<string, unknown>) || {};
+          if (wa.__subAdmin === true && typeof wa.__subUsername === 'string' && rawRow.role === 'admin') {
+            const subObj: SubAdminAccount = {
+              id: String(wa.__subId || rawRow.id),
+              linkedUserId: wa.__subLinked ? String(rawRow.id) : undefined,
+              displayName: String(rawRow.name),
+              username: String(wa.__subUsername).trim(),
+              password: String(rawRow.password),
+              active: wa.__subActive !== false,
+              permissions: (wa.__subPerms as AdminPermissions) || {
+                schedule: false,
+                stages: true,
+                customization: false,
+                teams: true,
+                players: true,
+                branding: false,
+              },
+              createdAt: String(rawRow.created_at || new Date().toISOString()),
+            };
+            mergedSubs.set(subObj.username.toLowerCase(), subObj);
+          }
+        }
+        safeWrite(KEYS.CONFIG, { ...cfgNow, subAdmins: Array.from(mergedSubs.values()) });
       }
 
       if (msgsRes.data) {
@@ -556,7 +597,7 @@ export const dataService = {
   authenticateAdmin(username: string, password: string): AdminSession | null {
     const cfg = this.getConfig();
     const u = username.trim().toLowerCase();
-    const p = password;
+    const p = password.trim();
     if (!u || !p) return null;
 
     const allPermissions: AdminPermissions = {
@@ -570,9 +611,9 @@ export const dataService = {
 
     const envUser = (import.meta.env.VITE_ADMIN_USERNAME as string | undefined) || 'kirlos';
     const envPass = (import.meta.env.VITE_ADMIN_PASSWORD as string | undefined) || 'ADMIN43';
-    const matchesOwner = u === envUser.trim().toLowerCase() && p === envPass;
+    const matchesOwner = u === envUser.trim().toLowerCase() && p === envPass.trim();
     const matchesPrimaryConfig =
-      u === cfg.adminUsername.trim().toLowerCase() && p === cfg.adminPassword;
+      u === cfg.adminUsername.trim().toLowerCase() && p === cfg.adminPassword.trim();
 
     if (matchesOwner || matchesPrimaryConfig) {
       return {
@@ -585,7 +626,7 @@ export const dataService = {
     }
 
     const sub = cfg.subAdmins.find(
-      (s) => s.active && s.username.trim().toLowerCase() === u && s.password === p
+      (s) => s.active && s.username.trim().toLowerCase() === u && s.password.trim() === p
     );
     if (sub) {
       return {
@@ -597,12 +638,80 @@ export const dataService = {
       };
     }
 
+    // Fallback: also allow any User with role === 'admin' (e.g. promoted via role dropdown) using name or playerCode
+    const adminUser = this.getAllUsers().find(
+      (usr) =>
+        usr.role === 'admin' &&
+        usr.approvalStatus !== 'rejected' &&
+        (usr.playerCode.trim().toLowerCase() === u || usr.name.trim().toLowerCase() === u) &&
+        usr.password.trim() === p
+    );
+    if (adminUser) {
+      return {
+        isPrimary: false,
+        adminId: adminUser.id,
+        displayName: adminUser.name,
+        username: adminUser.playerCode,
+        permissions: {
+          schedule: false,
+          stages: true,
+          customization: false,
+          teams: true,
+          players: true,
+          branding: false,
+        },
+      };
+    }
+
     return null;
+  },
+  async authenticateAdminAsync(username: string, password: string): Promise<AdminSession | null> {
+    await this.hydrateFromSupabase();
+    return this.authenticateAdmin(username, password);
+  },
+  syncSubAdminToUsersTable(sub: SubAdminAccount): void {
+    if (!isSupabaseConfigured || !supabase) return;
+    const targetId = sub.linkedUserId || sub.id;
+    const existing = this.getAllUsers().find((u) => u.id === targetId);
+    const baseAbilities = existing?.warriorAbilities || {
+      shieldOfFaith: 1,
+      swordOfSpirit: 1,
+      beltOfTruth: 1,
+      helmetOfSalvation: 1,
+    };
+    const dbRow = {
+      id: targetId,
+      player_code: existing?.playerCode || this.generatePlayerCode(this.getAllUsers()),
+      name: sub.displayName.trim(),
+      whatsapp: existing?.whatsapp || '0000000000',
+      email: existing?.email || '',
+      password: sub.password.trim(),
+      role: 'admin',
+      approval_status: sub.active ? 'approved' : 'rejected',
+      team_id: existing?.teamId || null,
+      warrior_abilities: {
+        ...baseAbilities,
+        __subAdmin: true,
+        __subId: sub.id,
+        __subLinked: Boolean(sub.linkedUserId),
+        __subUsername: sub.username.trim(),
+        __subActive: sub.active,
+        __subPerms: sub.permissions,
+      },
+    };
+    void supabase
+      .from('users')
+      .upsert(dbRow)
+      .then(({ error }) => {
+        if (error) {
+          console.warn('Co-Admin Supabase users sync warning:', error.message);
+        }
+      });
   },
   saveConfig(cfg: AppConfig): AppConfig {
     safeWrite(KEYS.CONFIG, cfg);
     if (isSupabaseConfigured && supabase) {
-      void supabase.from('app_config').upsert({
+      const basePayload = {
         id: 'default',
         marathon_start_date: cfg.marathonStartDate,
         admin_username: cfg.adminUsername,
@@ -612,8 +721,15 @@ export const dataService = {
         unlock_all_override: cfg.unlockAllOverride,
         rank_names: cfg.ranks,
         stat_names: cfg.statLabels,
-        sub_admins: cfg.subAdmins,
-      });
+      };
+      void supabase
+        .from('app_config')
+        .upsert({ ...basePayload, sub_admins: cfg.subAdmins })
+        .then(({ error }) => {
+          if (error) {
+            void supabase!.from('app_config').upsert(basePayload);
+          }
+        });
     }
     return cfg;
   },
@@ -623,7 +739,7 @@ export const dataService = {
     username: string;
     password: string;
     permissions: AdminPermissions;
-  }): { config: AppConfig; error?: string } {
+  }): { config: AppConfig; created?: SubAdminAccount; error?: string } {
     const cfg = this.getConfig();
     const uname = payload.username.trim().toLowerCase();
     if (!uname || payload.password.trim().length < 4 || !payload.displayName.trim()) {
@@ -637,7 +753,7 @@ export const dataService = {
     }
     const newSub: SubAdminAccount = {
       id: `subadmin-${Date.now()}`,
-      linkedUserId: payload.linkedUserId,
+      linkedUserId: payload.linkedUserId || undefined,
       displayName: payload.displayName.trim(),
       username: payload.username.trim(),
       password: payload.password.trim(),
@@ -648,22 +764,32 @@ export const dataService = {
     if (payload.linkedUserId) {
       this.adminAdjustUser(payload.linkedUserId, { role: 'admin', approvalStatus: 'approved' });
     }
+    this.syncSubAdminToUsersTable(newSub);
     const updated = this.saveConfig({
       ...cfg,
       subAdmins: [newSub, ...cfg.subAdmins],
     });
-    return { config: updated };
+    return { config: updated, created: newSub };
   },
   updateSubAdmin(subId: string, patch: Partial<SubAdminAccount>): AppConfig {
     const cfg = this.getConfig();
     const nextSubs = cfg.subAdmins.map((s) => (s.id === subId ? { ...s, ...patch } : s));
+    const updatedSub = nextSubs.find((s) => s.id === subId);
+    if (updatedSub) this.syncSubAdminToUsersTable(updatedSub);
     return this.saveConfig({ ...cfg, subAdmins: nextSubs });
   },
   removeSubAdmin(subId: string): AppConfig {
     const cfg = this.getConfig();
     const target = cfg.subAdmins.find((s) => s.id === subId);
     if (target?.linkedUserId) {
-      this.adminAdjustUser(target.linkedUserId, { role: 'player' });
+      const linked = this.getAllUsers().find((u) => u.id === target.linkedUserId);
+      if (linked) {
+        this.updateUser({ ...linked, role: 'player' });
+      } else {
+        this.adminAdjustUser(target.linkedUserId, { role: 'player' });
+      }
+    } else if (target && isSupabaseConfigured && supabase) {
+      void supabase.from('users').delete().eq('id', target.id);
     }
     return this.saveConfig({
       ...cfg,
@@ -1060,6 +1186,13 @@ export const dataService = {
     return null;
   },
 
+  async loginWithCredentialsAsync(name: string, whatsapp: string, password: string): Promise<User | null> {
+    const localFound = this.loginWithCredentials(name, whatsapp, password);
+    if (localFound) return localFound;
+    await this.hydrateFromSupabase();
+    return this.loginWithCredentials(name, whatsapp, password);
+  },
+
   loginWithPlayerCode(playerCode: string): User | null {
     const users = this.getAllUsers();
     const normalized = playerCode.trim().toUpperCase();
@@ -1069,6 +1202,13 @@ export const dataService = {
       return found;
     }
     return null;
+  },
+
+  async loginWithPlayerCodeAsync(playerCode: string): Promise<User | null> {
+    const localFound = this.loginWithPlayerCode(playerCode);
+    if (localFound) return localFound;
+    await this.hydrateFromSupabase();
+    return this.loginWithPlayerCode(playerCode);
   },
 
   loginDemo(): User {
@@ -1089,7 +1229,7 @@ export const dataService = {
 
   // Leaderboard
   getLeaderboard(): LeaderboardEntry[] {
-    const users = this.getAllUsers();
+    const users = this.getAllUsers().filter((u) => !u.id.startsWith('subadmin-'));
     const userEntries: LeaderboardEntry[] = users.map((u) => ({
       id: u.id,
       name: u.name,

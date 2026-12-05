@@ -46,9 +46,9 @@ export const StatusPage: React.FC = () => {
   const userTeam = teams.find((tm) => tm.id === user.teamId);
 
   return (
-    <main className="mx-auto max-w-5xl px-4 pt-5 pb-28 space-y-6">
+    <main className="mx-auto max-w-5xl px-2.5 sm:px-4 pt-4 sm:pt-5 pb-28 space-y-5 sm:space-y-6">
       {/* Warrior Avatar + Rank & Level Progress Bar */}
-      <section className="skeuo-parchment skeuo-stitched rounded-[2rem] p-6 space-y-5">
+      <section className="skeuo-parchment skeuo-stitched rounded-[2rem] p-4 sm:p-6 space-y-4 sm:space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="w-20 h-20 rounded-full skeuo-maroon-panel ring-4 ring-[#D4AF37] flex items-center justify-center relative shrink-0">
@@ -117,11 +117,11 @@ export const StatusPage: React.FC = () => {
       </section>
 
       {/* Tabs */}
-      <div className="skeuo-inset rounded-2xl p-1.5 grid grid-cols-3 gap-1.5">
+      <div className="skeuo-inset rounded-2xl p-1 sm:p-1.5 grid grid-cols-3 gap-1 sm:gap-1.5">
         <button
           type="button"
           onClick={() => setActiveTab('overview')}
-          className={`py-2.5 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer ${
+          className={`py-2 sm:py-2.5 px-1 rounded-xl text-[11px] sm:text-sm font-extrabold cursor-pointer truncate ${
             activeTab === 'overview'
               ? 'skeuo-btn-maroon text-white'
               : 'text-[#5A3E35] dark:text-[#D7C3AE]'
@@ -132,7 +132,7 @@ export const StatusPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('witnesses')}
-          className={`py-2.5 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer ${
+          className={`py-2 sm:py-2.5 px-1 rounded-xl text-[11px] sm:text-sm font-extrabold cursor-pointer truncate ${
             activeTab === 'witnesses'
               ? 'skeuo-btn-maroon text-white'
               : 'text-[#5A3E35] dark:text-[#D7C3AE]'
@@ -143,7 +143,7 @@ export const StatusPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('favorites')}
-          className={`py-2.5 rounded-xl text-xs sm:text-sm font-extrabold cursor-pointer ${
+          className={`py-2 sm:py-2.5 px-1 rounded-xl text-[11px] sm:text-sm font-extrabold cursor-pointer truncate ${
             activeTab === 'favorites'
               ? 'skeuo-btn-maroon text-white'
               : 'text-[#5A3E35] dark:text-[#D7C3AE]'

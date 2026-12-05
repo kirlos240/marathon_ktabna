@@ -20,8 +20,8 @@ export const TasksModal: React.FC = () => {
   const tasks = dataService.getTasks();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-      <div className="skeuo-parchment skeuo-stitched w-full max-w-xl max-h-[88vh] rounded-3xl p-6 flex flex-col relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs">
+      <div className="skeuo-parchment skeuo-stitched w-full max-w-xl max-h-[88dvh] rounded-3xl p-4 sm:p-6 flex flex-col relative">
         <button
           type="button"
           onClick={() => setTasksModalOpen(false)}
@@ -134,8 +134,8 @@ export const MessageAdminModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-      <div className="skeuo-parchment skeuo-stitched w-full max-w-lg max-h-[90vh] rounded-3xl p-6 flex flex-col relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs">
+      <div className="skeuo-parchment skeuo-stitched w-full max-w-lg max-h-[90dvh] rounded-3xl p-4 sm:p-6 flex flex-col relative">
         <button
           type="button"
           onClick={() => setMessageModalOpen(false)}

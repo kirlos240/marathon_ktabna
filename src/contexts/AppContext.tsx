@@ -8,6 +8,7 @@ interface AppContextValue {
   setUser: (user: User | null) => void;
   config: AppConfig;
   setConfig: (cfg: AppConfig) => void;
+  refreshConfig: () => void;
   stages: Stage[];
   refreshStages: () => void;
   theme: ThemeMode;
@@ -98,6 +99,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setConfigState(nextConfig);
   };
 
+  const refreshConfig = () => {
+    setConfigState(dataService.getConfig());
+  };
+
   const refreshStages = () => {
     setStages(dataService.getStages());
   };
@@ -133,6 +138,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setUser,
         config,
         setConfig,
+        refreshConfig,
         stages,
         refreshStages,
         theme,

@@ -45,7 +45,7 @@ export const TreasureChestGame: React.FC<TreasureChestGameProps> = ({ onFinish }
   };
 
   return (
-    <div className="skeuo-leather skeuo-stitched rounded-[2rem] p-6 sm:p-8 space-y-6 text-center">
+    <div className="skeuo-leather skeuo-stitched rounded-[2rem] p-4 sm:p-8 space-y-5 sm:space-y-6 text-center">
       <div className="space-y-2">
         <div className="w-16 h-16 rounded-full skeuo-brass flex items-center justify-center mx-auto">
           <Sparkles className="w-8 h-8 text-[#2C1A0E]" />
@@ -139,7 +139,7 @@ export const TreasureChestGame: React.FC<TreasureChestGameProps> = ({ onFinish }
       {/* 3 Physical Treasure Chests */}
       <div>
         <p className="text-xs font-extrabold text-[#FAE084] mb-4">{t.chestPickPrompt}</p>
-        <div className="grid grid-cols-3 gap-3 sm:gap-5 max-w-xl mx-auto">
+        <div className="grid grid-cols-3 gap-2 sm:gap-5 max-w-xl mx-auto">
           {shuffledChests.map((outcome, idx) => {
             const isPicked = pickedIndex === idx;
             const isRevealed = pickedIndex !== null;
@@ -151,7 +151,7 @@ export const TreasureChestGame: React.FC<TreasureChestGameProps> = ({ onFinish }
                 type="button"
                 disabled={isRevealed || !canWager}
                 onClick={() => handlePick(idx)}
-                className={`rounded-3xl p-4 sm:p-6 flex flex-col items-center justify-center gap-2 transition-all cursor-pointer ${
+                className={`rounded-2xl sm:rounded-3xl p-2.5 sm:p-6 flex flex-col items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer ${
                   !isRevealed
                     ? 'skeuo-brass hover:scale-105 active:translate-y-1'
                     : isPicked
@@ -160,7 +160,7 @@ export const TreasureChestGame: React.FC<TreasureChestGameProps> = ({ onFinish }
                 }`}
               >
                 <div
-                  className={`w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center ${
+                  className={`w-11 h-11 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl flex items-center justify-center ${
                     isRevealed
                       ? displayOutcome === 'light'
                         ? 'bg-amber-400 text-[#2C1A0E]'
@@ -171,17 +171,17 @@ export const TreasureChestGame: React.FC<TreasureChestGameProps> = ({ onFinish }
                   }`}
                 >
                   {!isRevealed ? (
-                    <Box className="w-8 h-8 text-[#FAE084]" />
+                    <Box className="w-6 h-6 sm:w-8 sm:h-8 text-[#FAE084]" />
                   ) : displayOutcome === 'light' ? (
-                    <Sun className="w-8 h-8" />
+                    <Sun className="w-6 h-6 sm:w-8 sm:h-8" />
                   ) : displayOutcome === 'empty' ? (
-                    <Box className="w-8 h-8" />
+                    <Box className="w-6 h-6 sm:w-8 sm:h-8" />
                   ) : (
-                    <Moon className="w-8 h-8" />
+                    <Moon className="w-6 h-6 sm:w-8 sm:h-8" />
                   )}
                 </div>
 
-                <span className="text-xs font-black">
+                <span className="text-[10px] sm:text-xs font-black leading-tight">
                   {!isRevealed
                     ? `${lang === 'ar' ? 'صندوق' : 'Chest'} #${idx + 1}`
                     : displayOutcome === 'light'

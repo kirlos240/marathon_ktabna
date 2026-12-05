@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bookmark,
   BookOpen,
@@ -29,6 +29,10 @@ export const DailyReadingModal: React.FC<DailyReadingModalProps> = ({ stage, onC
   const [copiedBulk, setCopiedBulk] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
+
+  useEffect(() => {
+    setSelectedNumbers([]);
+  }, [stage?.id]);
 
   if (!stage) return null;
 
@@ -91,8 +95,8 @@ export const DailyReadingModal: React.FC<DailyReadingModalProps> = ({ stage, onC
       : `${reference} (${selectedVerses.map((v) => v.number).join(', ')})`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-xs">
-      <div className="w-full max-w-2xl max-h-[92vh] flex flex-col relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-black/75 backdrop-blur-xs">
+      <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col relative">
         {/* Top Wooden Scroll Rod */}
         <div className="skeuo-leather h-6 rounded-full mx-2 shadow-lg flex items-center justify-between px-4 border-b-2 border-[#D4AF37]/50 z-10">
           <span className="w-3 h-3 rounded-full skeuo-brass" />
@@ -103,7 +107,7 @@ export const DailyReadingModal: React.FC<DailyReadingModalProps> = ({ stage, onC
         </div>
 
         {/* Parchment Scroll Body */}
-        <div className="skeuo-parchment skeuo-stitched -my-2 px-5 sm:px-8 py-6 overflow-y-auto space-y-4">
+        <div className="skeuo-parchment skeuo-stitched -my-2 px-4 sm:px-8 py-5 sm:py-6 overflow-y-auto space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#C9B596]/70 dark:border-[#4C332D]">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl skeuo-maroon-panel flex items-center justify-center shrink-0">

@@ -20,9 +20,9 @@ export const BottomNav: React.FC = () => {
   ];
 
   return (
-    <nav className="fixed bottom-0 inset-x-0 z-40 px-3 pb-2.5 pt-1 pointer-events-none">
+    <nav className="fixed bottom-0 inset-x-0 z-40 px-2.5 sm:px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-1 pointer-events-none">
       <div className="mx-auto max-w-2xl pointer-events-auto">
-        <div className="skeuo-leather skeuo-stitched rounded-2xl p-1.5 grid grid-cols-4 gap-1.5 shadow-2xl">
+        <div className="skeuo-leather skeuo-stitched rounded-2xl p-1 sm:p-1.5 grid grid-cols-4 gap-1 sm:gap-1.5 shadow-2xl">
           {tabs.map((tab) => {
             const active = tab.match.some((m) => location.pathname.startsWith(m));
             const Icon = tab.icon;
@@ -30,14 +30,14 @@ export const BottomNav: React.FC = () => {
               <Link
                 key={tab.to}
                 to={tab.to}
-                className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all active:translate-y-0.5 ${
+                className={`flex flex-col items-center justify-center gap-0.5 py-2 px-1 rounded-xl text-[10px] sm:text-xs font-black transition-all active:translate-y-0.5 min-w-0 ${
                   active
                     ? 'skeuo-brass text-[#2C1A0E] shadow-md'
                     : 'text-[#E8DCC8] hover:bg-white/5'
                 }`}
               >
-                <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
-                <span>{tab.label}</span>
+                <Icon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                <span className="truncate max-w-full">{tab.label}</span>
               </Link>
             );
           })}

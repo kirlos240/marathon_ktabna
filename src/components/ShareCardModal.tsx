@@ -155,8 +155,8 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-      <div className="skeuo-parchment skeuo-stitched w-full max-w-lg rounded-3xl p-5 sm:p-6 relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs">
+      <div className="skeuo-parchment skeuo-stitched w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl p-4 sm:p-6 relative">
         <button
           type="button"
           onClick={onClose}

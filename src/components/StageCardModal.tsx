@@ -24,8 +24,8 @@ export const StageCardModal: React.FC<StageCardModalProps> = ({
   const isFinale = stage.id === 43;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs">
-      <div className="skeuo-parchment skeuo-stitched w-full max-w-md rounded-[2rem] p-6 relative">
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-xs">
+      <div className="skeuo-parchment skeuo-stitched w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-[2rem] p-5 sm:p-6 relative">
         <button
           type="button"
           onClick={onClose}

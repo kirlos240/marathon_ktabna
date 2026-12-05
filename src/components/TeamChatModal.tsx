@@ -45,8 +45,8 @@ export const TeamChatModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-      <div className="skeuo-parchment skeuo-stitched w-full max-w-lg h-[82vh] rounded-3xl p-5 flex flex-col relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs">
+      <div className="skeuo-parchment skeuo-stitched w-full max-w-lg h-[85dvh] rounded-3xl p-4 sm:p-5 flex flex-col relative">
         <button
           type="button"
           onClick={() => setTeamChatModalOpen(false)}

@@ -94,9 +94,9 @@ export const MapPage: React.FC = () => {
   };
 
   return (
-    <main className="mx-auto max-w-4xl px-3 sm:px-4 pt-4 pb-28 space-y-6">
+    <main className="mx-auto max-w-4xl px-2.5 sm:px-4 pt-3 sm:pt-4 pb-28 space-y-5 sm:space-y-6">
       {/* CURRENT DAY HERO CARD (ادخل المرحلة + اقرأ إصحاح اليوم + Streak Flame) */}
-      <section className="skeuo-maroon-panel skeuo-stitched rounded-[2rem] p-5 sm:p-7 space-y-5">
+      <section className="skeuo-maroon-panel skeuo-stitched rounded-[2rem] p-4 sm:p-7 space-y-4 sm:space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-11 h-11 rounded-2xl skeuo-brass flex items-center justify-center shrink-0">
@@ -206,14 +206,14 @@ export const MapPage: React.FC = () => {
       </section>
 
       {lockedToast && (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 skeuo-maroon-panel px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2 text-xs font-extrabold text-[#FAE084]">
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md justify-center text-center skeuo-maroon-panel px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2 text-xs font-extrabold text-[#FAE084]">
           <Lock className="w-4 h-4 shrink-0" />
           <span>{lockedToast}</span>
         </div>
       )}
 
       {/* WINDING 43-STAGE VERTICAL MAP */}
-      <section className="skeuo-leather skeuo-stitched rounded-[2rem] p-5 sm:p-8 relative overflow-hidden">
+      <section className="skeuo-leather skeuo-stitched rounded-[2rem] p-4 sm:p-8 relative overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
           <h2 className="text-lg sm:text-xl font-black text-[#FAE084] flex items-center gap-2">
             <Sparkles className="w-5 h-5" />
@@ -251,10 +251,10 @@ export const MapPage: React.FC = () => {
                 key={stage.id}
                 className={`relative z-10 flex items-center justify-center transition-transform ${offsetClass}`}
               >
-                <button
+                  <button
                   type="button"
                   onClick={() => handleStationClick(stage)}
-                  className={`w-full max-w-sm rounded-3xl p-3.5 flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                  className={`w-full max-w-sm rounded-3xl p-2.5 sm:p-3.5 flex items-center justify-between gap-2 sm:gap-3 transition-all cursor-pointer ${
                     !open
                       ? 'bg-[#221411]/95 border border-[#4c332d] text-[#9b8278] opacity-85'
                       : isCurrent
@@ -264,10 +264,10 @@ export const MapPage: React.FC = () => {
                           : 'skeuo-parchment text-[#3E2723] dark:text-[#F5EBD9] hover:scale-[1.01]'
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                     {/* Glowing Portal Medallion */}
                     <div
-                      className={`w-13 h-13 rounded-full flex flex-col items-center justify-center shrink-0 font-black ${
+                      className={`w-11 h-11 sm:w-13 sm:h-13 rounded-full flex flex-col items-center justify-center shrink-0 font-black ${
                         !open
                           ? 'bg-[#170d0b] border border-[#5a433d] text-[#8d746a]'
                           : isFinale
@@ -286,7 +286,7 @@ export const MapPage: React.FC = () => {
                       ) : stage.isBoss ? (
                         <ShieldAlert className="w-5 h-5" />
                       ) : (
-                        <span className="text-base leading-none">{stage.dayNumber}</span>
+                        <span className="text-sm sm:text-base leading-none">{stage.dayNumber}</span>
                       )}
                       {open && !isFinale && !stage.isBoss && (
                         <span className="text-[8px] opacity-85">{t.day}</span>
@@ -295,7 +295,7 @@ export const MapPage: React.FC = () => {
 
                     <div className="text-start min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs sm:text-sm font-black truncate">
+                        <span className="text-xs sm:text-sm font-black truncate max-w-full">
                           {lang === 'ar' ? stage.titleAr : stage.titleEn}
                         </span>
                         {stage.isBoss && (
@@ -304,7 +304,7 @@ export const MapPage: React.FC = () => {
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] opacity-80 truncate">
+                      <div className="text-[10px] sm:text-[11px] opacity-80 truncate">
                         {lang === 'ar' ? stage.reading.referenceAr : stage.reading.referenceEn} •{' '}
                         {schedDate}
                       </div>
@@ -314,11 +314,11 @@ export const MapPage: React.FC = () => {
                   {/* Right Status: Countdown Timer or Score */}
                   <div className="shrink-0 text-end">
                     {!open && cd ? (
-                      <div className="flex items-center gap-1 text-[10px] font-extrabold bg-black/40 px-2.5 py-1.5 rounded-xl text-[#D4AF37]">
-                        <Clock className="w-3 h-3" />
+                      <div className="flex items-center gap-1 text-[9px] sm:text-[10px] font-extrabold bg-black/40 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl text-[#D4AF37]">
+                        <Clock className="w-3 h-3 shrink-0" />
                         <span dir="ltr">
                           {cd.days}d {String(cd.hours).padStart(2, '0')}:
-                          {String(cd.minutes).padStart(2, '0')}:{String(cd.seconds).padStart(2, '0')}
+                          {String(cd.minutes).padStart(2, '0')}
                         </span>
                       </div>
                     ) : isCompleted && completion ? (

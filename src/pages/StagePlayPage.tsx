@@ -181,7 +181,7 @@ export const StagePlayPage: React.FC = () => {
   };
 
   return (
-    <main className="mx-auto max-w-3xl px-4 pt-5 pb-28 space-y-5">
+    <main className="mx-auto max-w-3xl px-2.5 sm:px-4 pt-4 sm:pt-5 pb-28 space-y-4 sm:space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
@@ -471,22 +471,22 @@ export const StagePlayPage: React.FC = () => {
             {t.stageCompleteTitle}
           </h2>
 
-          <div className="grid grid-cols-3 gap-3 max-w-lg mx-auto">
-            <div className="skeuo-inset rounded-2xl p-4">
-              <div className="text-xs font-bold text-[#7C6055]">{t.accuracy}</div>
-              <div className="text-2xl font-black text-[#5C162E] dark:text-[#FAE084]">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 max-w-lg mx-auto">
+            <div className="skeuo-inset rounded-2xl p-2.5 sm:p-4">
+              <div className="text-[10px] sm:text-xs font-bold text-[#7C6055]">{t.accuracy}</div>
+              <div className="text-lg sm:text-2xl font-black text-[#5C162E] dark:text-[#FAE084]">
                 {summary.percentage}%
               </div>
             </div>
-            <div className="skeuo-inset rounded-2xl p-4">
-              <div className="text-xs font-bold text-[#7C6055]">{t.pointsEarned}</div>
-              <div className="text-2xl font-black text-emerald-700 dark:text-emerald-400">
+            <div className="skeuo-inset rounded-2xl p-2.5 sm:p-4">
+              <div className="text-[10px] sm:text-xs font-bold text-[#7C6055]">{t.pointsEarned}</div>
+              <div className="text-lg sm:text-2xl font-black text-emerald-700 dark:text-emerald-400">
                 +{summary.pointsAwarded}
               </div>
             </div>
-            <div className="skeuo-inset rounded-2xl p-4">
-              <div className="text-xs font-bold text-[#7C6055]">{t.talentsEarned}</div>
-              <div className="text-2xl font-black text-[#B58D1E] dark:text-[#FAE084]">
+            <div className="skeuo-inset rounded-2xl p-2.5 sm:p-4">
+              <div className="text-[10px] sm:text-xs font-bold text-[#7C6055]">{t.talentsEarned}</div>
+              <div className="text-lg sm:text-2xl font-black text-[#B58D1E] dark:text-[#FAE084]">
                 +{summary.talentsAwarded}
               </div>
             </div>
