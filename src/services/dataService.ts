@@ -165,11 +165,6 @@ function mapUserFromDb(row: Record<string, unknown>): User {
   };
 }
 
-/**
- * Dual-mode Data Service:
- * Uses Supabase (@supabase/supabase-js) when VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY
- * are provided, while keeping instant localStorage state + graceful fallback when running offline/unconfigured.
- */
 export const dataService = {
   async hydrateFromSupabase(): Promise<boolean> {
     if (!isSupabaseConfigured || !supabase) return false;
@@ -210,7 +205,7 @@ export const dataService = {
         });
       }
 
-      if (!teamsRes.error && Array.isArray(teamsRes.data)) {
+      if (!teamsRes.error && Array.isArray(teamsRes.data) && teamsRes.data.length > 0) {
         safeWrite(
           KEYS.TEAMS,
           teamsRes.data.map((r) => ({
@@ -225,7 +220,7 @@ export const dataService = {
         );
       }
 
-      if (!stagesRes.error && Array.isArray(stagesRes.data)) {
+      if (!stagesRes.error && Array.isArray(stagesRes.data) && stagesRes.data.length > 0) {
         safeWrite(
           KEYS.STAGES,
           stagesRes.data.map((r) => ({
@@ -289,7 +284,6 @@ export const dataService = {
           .map(mapUserFromDb);
         safeWrite(KEYS.USERS, regularUsers);
 
-        // Also reconstruct any Co-Admin records embedded in users.warrior_abilities (works even before sub_admins column migration)
         const cfgNow = this.getConfig();
         const mergedSubs = new Map<string, SubAdminAccount>();
         for (const s of cfgNow.subAdmins) mergedSubs.set(s.username.trim().toLowerCase(), s);
@@ -407,103 +401,114 @@ export const dataService = {
         sub_admins: cfg.subAdmins,
       });
 
-      await supabase.from('teams').upsert(
-        teams.map((tm) => ({
-          id: tm.id,
-          name_ar: tm.nameAr,
-          name_en: tm.nameEn,
-          motto_ar: tm.mottoAr,
-          motto_en: tm.mottoEn,
-          emblem_color: tm.emblemColor,
-          logo_url: tm.logoUrl,
-        }))
-      );
+      if (teams.length > 0) {
+        await supabase.from('teams').upsert(
+          teams.map((tm) => ({
+            id: tm.id,
+            name_ar: tm.nameAr,
+            name_en: tm.nameEn,
+            motto_ar: tm.mottoAr,
+            motto_en: tm.mottoEn,
+            emblem_color: tm.emblemColor,
+            logo_url: tm.logoUrl,
+          }))
+        );
+      }
 
-      await supabase.from('stages').upsert(
-        stages.map((s) => ({
-          id: s.id,
-          day_number: s.dayNumber,
-          visibility_mode: s.visibilityMode,
-          is_boss: s.isBoss,
-          boss_title_ar: s.bossTitleAr,
-          boss_title_en: s.bossTitleEn,
-          title_ar: s.titleAr,
-          title_en: s.titleEn,
-          theme_ar: s.themeAr,
-          theme_en: s.themeEn,
-          story_ar: s.storyAr,
-          story_en: s.storyEn,
-          reading: s.reading,
-          questions: s.questions,
-          witness: s.witness,
-          reading_points: s.readingPoints,
-          reading_talents: s.readingTalents,
-          base_points: s.basePoints,
-          base_talents: s.baseTalents,
-        }))
-      );
+      if (stages.length > 0) {
+        await supabase.from('stages').upsert(
+          stages.map((s) => ({
+            id: s.id,
+            day_number: s.dayNumber,
+            visibility_mode: s.visibilityMode,
+            is_boss: s.isBoss,
+            boss_title_ar: s.bossTitleAr || null,
+            boss_title_en: s.bossTitleEn || null,
+            title_ar: s.titleAr,
+            title_en: s.titleEn,
+            theme_ar: s.themeAr,
+            theme_en: s.themeEn,
+            story_ar: s.storyAr,
+            story_en: s.storyEn,
+            reading: s.reading,
+            questions: s.questions,
+            witness: s.witness,
+            reading_points: s.readingPoints,
+            reading_talents: s.readingTalents,
+            base_points: s.basePoints,
+            base_talents: s.baseTalents,
+          }))
+        );
+      }
 
-      await supabase.from('store_items').upsert(
-        store.map((it) => ({
-          id: it.id,
-          inventory_key: it.inventoryKey,
-          category: it.category,
-          name_ar: it.nameAr,
-          name_en: it.nameEn,
-          desc_ar: it.descAr,
-          desc_en: it.descEn,
-          cost_talents: it.costTalents,
-          icon_name: it.iconName,
-        }))
-      );
+      if (store.length > 0) {
+        await supabase.from('store_items').upsert(
+          store.map((it) => ({
+            id: it.id,
+            inventory_key: it.inventoryKey,
+            category: it.category,
+            name_ar: it.nameAr,
+            name_en: it.nameEn,
+            desc_ar: it.descAr,
+            desc_en: it.descEn,
+            cost_talents: it.costTalents,
+            icon_name: it.iconName,
+          }))
+        );
+      }
 
-      await supabase.from('coupons').upsert(
-        coupons.map((c) => ({
-          code: c.code,
-          talents_bonus: c.talentsBonus,
-          points_bonus: c.pointsBonus,
-          label_ar: c.labelAr,
-          label_en: c.labelEn,
-          active: c.active,
-        }))
-      );
+      if (coupons.length > 0) {
+        await supabase.from('coupons').upsert(
+          coupons.map((c) => ({
+            code: c.code,
+            talents_bonus: c.talentsBonus,
+            points_bonus: c.pointsBonus,
+            label_ar: c.labelAr,
+            label_en: c.labelEn,
+            active: c.active,
+          }))
+        );
+      }
 
-      await supabase.from('users').upsert(
-        users.map((u) => ({
-          id: u.id,
-          player_code: u.playerCode,
-          name: u.name,
-          whatsapp: u.whatsapp,
-          email: u.email,
-          password: u.password,
-          role: u.role,
-          approval_status: u.approvalStatus,
-          team_id: u.teamId,
-          points: u.points,
-          talents: u.talents,
-          current_stage: u.currentStage,
-          daily_streak: u.dailyStreak,
-          answer_streak: u.answerStreak,
-          last_completed_date: u.lastCompletedDate,
-          warrior_abilities: u.warriorAbilities,
-          warrior_stats: u.warriorStats,
-          unlocked_witnesses: u.unlockedWitnesses,
-          completed_stages: u.completedStages,
-          claimed_readings: u.claimedReadings,
-          claimed_tasks: u.claimedTasks,
-          redeemed_coupons: u.redeemedCoupons,
-          inventory: u.inventory,
-          favorites: u.favorites,
-          finisher_rank: u.finisherRank,
-          onboarding_seen: u.onboardingSeen,
-        }))
-      );
+      if (users.length > 0) {
+        await supabase.from('users').upsert(
+          users.map((u) => ({
+            id: u.id,
+            player_code: u.playerCode,
+            name: u.name,
+            whatsapp: u.whatsapp,
+            email: u.email,
+            password: u.password,
+            role: u.role,
+            approval_status: u.approvalStatus,
+            team_id: u.teamId || null,
+            points: u.points,
+            talents: u.talents,
+            current_stage: u.currentStage,
+            daily_streak: u.dailyStreak,
+            answer_streak: u.answerStreak,
+            last_completed_date: u.lastCompletedDate,
+            warrior_abilities: u.warriorAbilities,
+            warrior_stats: u.warriorStats,
+            unlocked_witnesses: u.unlockedWitnesses,
+            completed_stages: u.completedStages,
+            claimed_readings: u.claimedReadings,
+            claimed_tasks: u.claimedTasks,
+            redeemed_coupons: u.redeemedCoupons,
+            inventory: u.inventory,
+            favorites: u.favorites,
+            finisher_rank: u.finisherRank,
+            onboarding_seen: u.onboardingSeen,
+          }))
+        );
+      }
 
       return { ok: true };
     } catch (err) {
       return { ok: false, error: String(err) };
     }
   },
+
   // Preferences
   getTheme(): ThemeMode {
     return localStorage.getItem(KEYS.THEME) === 'dark' ? 'dark' : 'light';
@@ -581,7 +586,6 @@ export const dataService = {
       };
     }
 
-    // Fallback: also allow any User with role === 'admin' (e.g. promoted via role dropdown) using name or playerCode
     const adminUser = this.getAllUsers().find(
       (usr) =>
         usr.role === 'admin' &&
@@ -632,7 +636,6 @@ export const dataService = {
       (await verifyPassword(p, cfg.adminPassword));
 
     if (matchesOwner || matchesPrimaryConfig) {
-      // Auto-upgrade legacy plaintext primary admin password to PBKDF2 hash
       if (matchesPrimaryConfig && !isHashedPassword(cfg.adminPassword)) {
         const hashed = await hashPassword(p);
         this.saveConfig({ ...cfg, adminPassword: hashed });
@@ -824,7 +827,7 @@ export const dataService = {
       createdAt: new Date().toISOString(),
     };
     if (payload.linkedUserId) {
-      this.adminAdjustUser(payload.linkedUserId, { role: 'admin', approvalStatus: 'approved' });
+      await this.adminAdjustUser(payload.linkedUserId, { role: 'admin', approvalStatus: 'approved' });
     }
     this.syncSubAdminToUsersTable(newSub);
     const updated = this.saveConfig({
@@ -857,7 +860,7 @@ export const dataService = {
       if (linked) {
         this.updateUser({ ...linked, role: 'player' });
       } else {
-        this.adminAdjustUser(target.linkedUserId, { role: 'player' });
+        void this.adminAdjustUser(target.linkedUserId, { role: 'player' });
       }
     } else if (target && isSupabaseConfigured && supabase) {
       void supabase.from('users').delete().eq('id', target.id);
@@ -868,7 +871,7 @@ export const dataService = {
     });
   },
 
-  // Asset Upload (Supabase Storage or local DataURL fallback)
+  // Asset Upload
   async uploadAssetFile(file: File, folder: string): Promise<string> {
     if (isSupabaseConfigured && supabase) {
       const path = `${folder}/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
@@ -897,34 +900,35 @@ export const dataService = {
     }
     return [...stored].sort((a, b) => a.dayNumber - b.dayNumber);
   },
-  addStage(newStage: Omit<Stage, 'id'> & { id?: number }): Stage[] {
+  async addStage(newStage: Omit<Stage, 'id'> & { id?: number }): Promise<Stage[]> {
     const current = this.getStages();
     const maxId = current.reduce((m, s) => Math.max(m, s.id), 0);
     const id = newStage.id || maxId + 1;
     const stageToAdd: Stage = { ...newStage, id };
     const updated = [...current, stageToAdd].sort((a, b) => a.dayNumber - b.dayNumber);
-    this.saveStages(updated);
+    await this.saveStages(updated);
     return updated;
   },
-  deleteStage(stageId: number): Stage[] {
+  async deleteStage(stageId: number): Promise<Stage[]> {
     const updated = this.getStages().filter((s) => s.id !== stageId);
     safeWrite(KEYS.STAGES, updated);
     if (isSupabaseConfigured && supabase) {
-      void supabase.from('stages').delete().eq('id', stageId);
+      const { error } = await supabase.from('stages').delete().eq('id', stageId);
+      if (error) console.error('Delete stage error:', error.message);
     }
     return updated;
   },
-  saveStages(stages: Stage[]): Stage[] {
+  async saveStages(stages: Stage[]): Promise<Stage[]> {
     safeWrite(KEYS.STAGES, stages);
-    if (isSupabaseConfigured && supabase) {
-      void supabase.from('stages').upsert(
+    if (isSupabaseConfigured && supabase && stages.length > 0) {
+      const { error } = await supabase.from('stages').upsert(
         stages.map((s) => ({
           id: s.id,
           day_number: s.dayNumber,
           visibility_mode: s.visibilityMode,
           is_boss: s.isBoss,
-          boss_title_ar: s.bossTitleAr,
-          boss_title_en: s.bossTitleEn,
+          boss_title_ar: s.bossTitleAr || null,
+          boss_title_en: s.bossTitleEn || null,
           title_ar: s.titleAr,
           title_en: s.titleEn,
           theme_ar: s.themeAr,
@@ -940,50 +944,28 @@ export const dataService = {
           base_talents: s.baseTalents,
         }))
       );
+      if (error) console.error('Save stages error:', error.message);
     }
     return stages;
   },
-  updateStage(updated: Stage): Stage[] {
+  async updateStage(updated: Stage): Promise<Stage[]> {
     const list = this.getStages().map((s) => (s.id === updated.id ? updated : s));
-    this.saveStages(list);
-    if (isSupabaseConfigured && supabase) {
-      void supabase.from('stages').upsert({
-        id: updated.id,
-        day_number: updated.dayNumber,
-        visibility_mode: updated.visibilityMode,
-        is_boss: updated.isBoss,
-        boss_title_ar: updated.bossTitleAr,
-        boss_title_en: updated.bossTitleEn,
-        title_ar: updated.titleAr,
-        title_en: updated.titleEn,
-        theme_ar: updated.themeAr,
-        theme_en: updated.themeEn,
-        story_ar: updated.storyAr,
-        story_en: updated.storyEn,
-        reading: updated.reading,
-        questions: updated.questions,
-        witness: updated.witness,
-        reading_points: updated.readingPoints,
-        reading_talents: updated.readingTalents,
-        base_points: updated.basePoints,
-        base_talents: updated.baseTalents,
-      });
-    }
+    await this.saveStages(list);
     return list;
   },
-  setStageVisibility(stageId: number, mode: StageVisibilityMode): Stage[] {
+  async setStageVisibility(stageId: number, mode: StageVisibilityMode): Promise<Stage[]> {
     const list = this.getStages().map((s) =>
       s.id === stageId ? { ...s, visibilityMode: mode } : s
     );
     return this.saveStages(list);
   },
-  openAllPassedDays(startDateStr: string): Stage[] {
+  async openAllPassedDays(startDateStr: string): Promise<Stage[]> {
     const list = this.getStages().map((s) =>
       isStageDateReached(startDateStr, s.id) ? { ...s, visibilityMode: 'open' as const } : s
     );
     return this.saveStages(list);
   },
-  unlockAll43Stages(): Stage[] {
+  async unlockAll43Stages(): Promise<Stage[]> {
     const list = this.getStages().map((s) => ({ ...s, visibilityMode: 'open' as const }));
     const cfg = this.getConfig();
     this.saveConfig({ ...cfg, unlockAllOverride: true });
@@ -996,7 +978,7 @@ export const dataService = {
   // Teams
   getTeams(): Team[] {
     const stored = safeRead<Team[] | null>(KEYS.TEAMS, null);
-    if (!stored) {
+    if (stored === null) {
       safeWrite(KEYS.TEAMS, TEAMS);
       return TEAMS;
     }
@@ -1006,12 +988,12 @@ export const dataService = {
     safeWrite(KEYS.TEAMS, teams);
     return teams;
   },
-  createTeam(team: Omit<Team, 'id'>): Team[] {
+  async createTeam(team: Omit<Team, 'id'>): Promise<Team[]> {
     const next: Team = { ...team, id: `team-${Date.now()}` };
     const updated = [...this.getTeams(), next];
     this.saveTeams(updated);
     if (isSupabaseConfigured && supabase) {
-      void supabase.from('teams').upsert({
+      const { error } = await supabase.from('teams').upsert({
         id: next.id,
         name_ar: next.nameAr,
         name_en: next.nameEn,
@@ -1020,14 +1002,17 @@ export const dataService = {
         emblem_color: next.emblemColor,
         logo_url: next.logoUrl,
       });
+      if (error) console.error('Create team error:', error.message);
     }
     return updated;
   },
-  deleteTeam(teamId: string): Team[] {
+  async deleteTeam(teamId: string): Promise<Team[]> {
     const updated = this.getTeams().filter((t) => t.id !== teamId);
     this.saveTeams(updated);
     if (isSupabaseConfigured && supabase) {
-      void supabase.from('teams').delete().eq('id', teamId);
+      await supabase.from('users').update({ team_id: null }).eq('team_id', teamId);
+      const { error } = await supabase.from('teams').delete().eq('id', teamId);
+      if (error) console.error('Delete team error:', error.message);
     }
     return updated;
   },
@@ -1071,12 +1056,12 @@ export const dataService = {
     }
     return stored;
   },
-  addCoupon(coupon: CouponCode): CouponCode[] {
+  async addCoupon(coupon: CouponCode): Promise<CouponCode[]> {
     const list = this.getCoupons();
     const updated = [coupon, ...list.filter((c) => c.code !== coupon.code)];
     safeWrite(KEYS.COUPONS, updated);
     if (isSupabaseConfigured && supabase) {
-      void supabase.from('coupons').upsert({
+      const { error } = await supabase.from('coupons').upsert({
         code: coupon.code,
         talents_bonus: coupon.talentsBonus,
         points_bonus: coupon.pointsBonus,
@@ -1084,6 +1069,7 @@ export const dataService = {
         label_en: coupon.labelEn,
         active: coupon.active,
       });
+      if (error) console.error('Add coupon error:', error.message);
     }
     return updated;
   },
@@ -1112,8 +1098,8 @@ export const dataService = {
       localStorage.removeItem(KEYS.CURRENT_USER_ID);
     }
   },
-  async upsertUserToSupabase(updated: User): Promise<void> {
-    if (!isSupabaseConfigured || !supabase) return;
+  async upsertUserToSupabase(updated: User): Promise<{ ok: boolean; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) return { ok: false, error: 'NOT_CONFIGURED' };
     const payload = {
       id: updated.id,
       player_code: updated.playerCode,
@@ -1143,10 +1129,16 @@ export const dataService = {
       onboarding_seen: updated.onboardingSeen,
     };
     const { error } = await supabase.from('users').upsert(payload);
-    if (error && payload.team_id !== null) {
-      // Fallback if team_id references a removed team
-      await supabase.from('users').upsert({ ...payload, team_id: null });
+    if (error) {
+      console.error('Supabase User Upsert Error:', error.message, error.details);
+      if (payload.team_id !== null) {
+        const retry = await supabase.from('users').upsert({ ...payload, team_id: null });
+        if (!retry.error) return { ok: true };
+        return { ok: false, error: retry.error.message };
+      }
+      return { ok: false, error: error.message };
     }
+    return { ok: true };
   },
   updateUser(updated: User): User {
     const users = this.getAllUsers();
@@ -1161,7 +1153,6 @@ export const dataService = {
     return updated;
   },
 
-  // Unique 6-character Player Code (e.g., K7M2OX)
   generatePlayerCode(existingUsers: User[]): string {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     const existingCodes = new Set(existingUsers.map((u) => u.playerCode.toUpperCase()));
@@ -1181,6 +1172,9 @@ export const dataService = {
     password: string;
     teamId: string;
   }): Promise<{ user?: User; error?: string }> {
+    if (isSupabaseConfigured && supabase) {
+      await this.hydrateFromSupabase();
+    }
     const users = this.getAllUsers();
     const trimmedName = payload.name.trim();
     const trimmedWa = payload.whatsapp.trim();
@@ -1380,7 +1374,7 @@ export const dataService = {
       correctCount: number;
       totalQuestions: number;
       rawPoints: number;
-      avgSpeedRatio: number; // 0..1
+      avgSpeedRatio: number;
       newAnswerStreak: number;
       usedTalentBooster: boolean;
     }
@@ -1450,7 +1444,6 @@ export const dataService = {
 
     const nextStage = Math.min(43, Math.max(user.currentStage, payload.stageId + 1));
 
-    // Update 4-axis Warrior Radar Stats
     const nextStats = {
       knowledge: Math.min(100, Math.round(user.warriorStats.knowledge * 0.7 + percentage * 0.35)),
       speed: Math.min(
@@ -1504,7 +1497,6 @@ export const dataService = {
     });
   },
 
-  // Boss 3 Treasure Chests (wager points, Helmet turns Darkness -> Empty, Steal Arena + Shield of Faith)
   playTreasureChest(
     user: User,
     wagerPoints: number,
@@ -1529,7 +1521,7 @@ export const dataService = {
     let netTalentsChange = 0;
 
     if (effectiveOutcome === 'light') {
-      netPointsChange = safeWager; // 2x total return -> +safeWager net
+      netPointsChange = safeWager;
       netTalentsChange = stealArenaActive ? 25 : 15;
     } else if (effectiveOutcome === 'empty') {
       netPointsChange = 0;
@@ -1537,7 +1529,6 @@ export const dataService = {
       netPointsChange = -Math.ceil(safeWager * 0.5);
     }
 
-    // Steal Arena event (50% chance rival attempts a steal)
     if (stealArenaActive) {
       const rivalStrikes = Math.random() < 0.65;
       if (rivalStrikes) {
@@ -1676,13 +1667,13 @@ export const dataService = {
     }
     return updated;
   },
-  resolveReport(reportId: string): QuestionReport[] {
+  async resolveReport(reportId: string): Promise<QuestionReport[]> {
     const updated = this.getReports().map((r) =>
       r.id === reportId ? { ...r, status: 'resolved' as const } : r
     );
     safeWrite(KEYS.REPORTS, updated);
     if (isSupabaseConfigured && supabase) {
-      void supabase.from('question_reports').update({ status: 'resolved' }).eq('id', reportId);
+      await supabase.from('question_reports').update({ status: 'resolved' }).eq('id', reportId);
     }
     return updated;
   },
@@ -1723,13 +1714,13 @@ export const dataService = {
     }
     return updated;
   },
-  replyToMessage(messageId: string, reply: string): AdminMessage[] {
+  async replyToMessage(messageId: string, reply: string): Promise<AdminMessage[]> {
     const updated = this.getMessages().map((m) =>
       m.id === messageId ? { ...m, reply, status: 'replied' as const } : m
     );
     safeWrite(KEYS.MESSAGES, updated);
     if (isSupabaseConfigured && supabase) {
-      void supabase
+      await supabase
         .from('admin_messages')
         .update({ reply, status: 'replied' })
         .eq('id', messageId);
@@ -1744,7 +1735,7 @@ export const dataService = {
     if (!all) safeWrite(KEYS.TEAM_CHAT, INITIAL_TEAM_MESSAGES);
     return list.filter((m) => m.teamId === teamId);
   },
-  sendTeamMessage(user: User, teamId: string, text: string): TeamChatMessage[] {
+  async sendTeamMessage(user: User, teamId: string, text: string): Promise<TeamChatMessage[]> {
     const all = safeRead<TeamChatMessage[]>(KEYS.TEAM_CHAT, INITIAL_TEAM_MESSAGES);
     const next: TeamChatMessage = {
       id: `tmsg-${Date.now()}`,
@@ -1759,7 +1750,7 @@ export const dataService = {
     const updated = [...all, next];
     safeWrite(KEYS.TEAM_CHAT, updated);
     if (isSupabaseConfigured && supabase) {
-      void supabase.from('team_messages').insert({
+      const { error } = await supabase.from('team_messages').insert({
         id: next.id,
         team_id: next.teamId,
         user_id: next.userId,
@@ -1768,6 +1759,7 @@ export const dataService = {
         role: next.role,
         text: next.text,
       });
+      if (error) console.error('Send team message error:', error.message);
     }
     return updated.filter((m) => m.teamId === teamId);
   },
@@ -1799,7 +1791,7 @@ export const dataService = {
   },
 
   // Admin player adjustments & approvals & deletions
-  adminAdjustUser(
+  async adminAdjustUser(
     userId: string,
     patch: {
       points?: number;
@@ -1808,7 +1800,7 @@ export const dataService = {
       teamId?: string;
       approvalStatus?: ApprovalStatus;
     }
-  ): User[] {
+  ): Promise<User[]> {
     const users = this.getAllUsers().map((u) =>
       u.id === userId ? { ...u, ...patch } : u
     );
@@ -1820,18 +1812,20 @@ export const dataService = {
       if (patch.role !== undefined) dbPatch.role = patch.role;
       if (patch.teamId !== undefined) dbPatch.team_id = patch.teamId || null;
       if (patch.approvalStatus !== undefined) dbPatch.approval_status = patch.approvalStatus;
-      void supabase.from('users').update(dbPatch).eq('id', userId);
+      const { error } = await supabase.from('users').update(dbPatch).eq('id', userId);
+      if (error) console.error('Admin adjust user error:', error.message);
     }
     return users;
   },
-  deleteUser(userId: string): User[] {
+  async deleteUser(userId: string): Promise<User[]> {
     const users = this.getAllUsers().filter((u) => u.id !== userId);
     this.saveAllUsers(users);
     if (localStorage.getItem(KEYS.CURRENT_USER_ID) === userId) {
       this.setCurrentUserId(null);
     }
     if (isSupabaseConfigured && supabase) {
-      void supabase.from('users').delete().eq('id', userId);
+      const { error } = await supabase.from('users').delete().eq('id', userId);
+      if (error) console.error('Delete user error:', error.message);
     }
     return users;
   },
