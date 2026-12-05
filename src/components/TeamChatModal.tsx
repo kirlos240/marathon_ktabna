@@ -6,16 +6,19 @@ import { TeamChatMessage } from '../types/models';
 
 export const TeamChatModal: React.FC = () => {
   const { user, teamChatModalOpen, setTeamChatModalOpen, lang, t } = useApp();
-  const [selectedTeamId, setSelectedTeamId] = useState(user?.teamId || 'team-lions');
+  const teams = dataService.getTeams();
+  const [selectedTeamId, setSelectedTeamId] = useState(user?.teamId || teams[0]?.id || '');
   const [messages, setMessages] = useState<TeamChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
 
-  const teams = dataService.getTeams();
-
   useEffect(() => {
-    if (user?.teamId) setSelectedTeamId(user.teamId);
-  }, [user?.teamId]);
+    if (user?.teamId) {
+      setSelectedTeamId(user.teamId);
+    } else if (!selectedTeamId && teams[0]?.id) {
+      setSelectedTeamId(teams[0].id);
+    }
+  }, [user?.teamId, teams, selectedTeamId]);
 
   useEffect(() => {
     if (!teamChatModalOpen) return;
@@ -59,8 +62,8 @@ export const TeamChatModal: React.FC = () => {
         <div className="flex items-center gap-3 pb-3 border-b border-[#C9B596]/70 dark:border-[#4C332D]">
           <div className="w-11 h-11 rounded-full skeuo-brass p-0.5 overflow-hidden shrink-0">
             <img
-              src={activeTeam.logoUrl || '/logo.png'}
-              alt={activeTeam.nameEn}
+              src={activeTeam?.logoUrl || '/logo.png'}
+              alt={activeTeam?.nameEn || 'Team'}
               className="w-full h-full rounded-full object-cover bg-[#F5EFE6]"
             />
           </div>
@@ -69,17 +72,23 @@ export const TeamChatModal: React.FC = () => {
               <MessageCircle className="w-4 h-4" />
               <span>{t.teamChatBtn}</span>
             </h2>
-            <select
-              value={selectedTeamId}
-              onChange={(e) => setSelectedTeamId(e.target.value)}
-              className="text-xs font-bold bg-transparent outline-none text-[#7C6055] dark:text-[#D7C3AE]"
-            >
-              {teams.map((tm) => (
-                <option key={tm.id} value={tm.id} className="dark:bg-[#24161b]">
-                  {lang === 'ar' ? tm.nameAr : tm.nameEn}
-                </option>
-              ))}
-            </select>
+            {teams.length === 0 ? (
+              <span className="text-xs font-bold text-[#7C6055] dark:text-[#D7C3AE]">
+                {lang === 'ar' ? 'لا توجد فرق بعد' : 'No teams yet'}
+              </span>
+            ) : (
+              <select
+                value={selectedTeamId}
+                onChange={(e) => setSelectedTeamId(e.target.value)}
+                className="text-xs font-bold bg-transparent outline-none text-[#7C6055] dark:text-[#D7C3AE]"
+              >
+                {teams.map((tm) => (
+                  <option key={tm.id} value={tm.id} className="dark:bg-[#24161b]">
+                    {lang === 'ar' ? tm.nameAr : tm.nameEn}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
 

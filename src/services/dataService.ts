@@ -53,6 +53,7 @@ const KEYS = {
   TEAM_CHAT: 'mk2_team_chat_v1',
   PREVIEW_ALL: 'mk2_preview_all_v1',
   FINISHER_COUNT: 'mk2_finisher_count_v1',
+  CLEAN_SLATE_DONE: 'mk2_clean_slate_v2',
 };
 
 function safeRead<T>(key: string, fallback: T): T {
@@ -73,102 +74,40 @@ function safeWrite<T>(key: string, value: T): void {
   }
 }
 
-function createDemoVeteranUser(): User {
-  return {
-    id: 'user-demo-k7m2ox',
-    playerCode: 'K7M2OX',
-    name: 'أبانوب ميشيل',
-    whatsapp: '01234567890',
-    email: 'abanoub@ketabna.org',
-    password: '1234',
-    role: 'moderator',
-    approvalStatus: 'approved',
-    teamId: 'team-lions',
-    points: 1180,
-    talents: 110,
-    currentStage: 5,
-    dailyStreak: 4,
-    answerStreak: 3,
-    lastCompletedDate: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
-    warriorAbilities: {
-      shieldOfFaith: 2,
-      swordOfSpirit: 2,
-      beltOfTruth: 2,
-      helmetOfSalvation: 1,
-    },
-    warriorStats: {
-      knowledge: 68,
-      speed: 74,
-      wisdom: 62,
-      consistency: 58,
-    },
-    unlockedWitnesses: [1, 2, 3, 4],
-    completedStages: {
-      1: {
-        stageId: 1,
-        score: 4,
-        maxScore: 4,
-        percentage: 100,
-        pointsEarned: 190,
-        talentsEarned: 18,
-        completedAt: new Date(Date.now() - 4 * 86400000).toISOString(),
-      },
-      2: {
-        stageId: 2,
-        score: 4,
-        maxScore: 4,
-        percentage: 100,
-        pointsEarned: 210,
-        talentsEarned: 18,
-        completedAt: new Date(Date.now() - 3 * 86400000).toISOString(),
-      },
-      3: {
-        stageId: 3,
-        score: 3,
-        maxScore: 4,
-        percentage: 75,
-        pointsEarned: 165,
-        talentsEarned: 15,
-        completedAt: new Date(Date.now() - 2 * 86400000).toISOString(),
-      },
-      4: {
-        stageId: 4,
-        score: 4,
-        maxScore: 4,
-        percentage: 100,
-        pointsEarned: 240,
-        talentsEarned: 20,
-        completedAt: new Date(Date.now() - 86400000).toISOString(),
-      },
-    },
-    claimedReadings: [1, 2, 3, 4],
-    claimedTasks: [],
-    redeemedCoupons: [],
-    inventory: {
-      shieldOfFaithItem: 1,
-      helmetOfSalvationItem: 1,
-      streakProtector: 1,
-      timeFreeze: 2,
-      hintScroll: 2,
-      talentBooster: 1,
-    },
-    favorites: [
-      {
-        id: 'fav-seed-1',
-        stageId: 3,
-        referenceAr: 'مزمور 119 : 9 - 16',
-        referenceEn: 'Psalm 119:9-16',
-        verseNumber: 9,
-        textAr: 'بِمَ يُزَكِّي الشَّابُّ طَرِيقَهُ؟ بِحِفْظِهِ إِيَّاهُ حَسَبَ كَلاَمِكَ.',
-        textEn: 'How can a young person stay on the path of purity? By living according to your word.',
-        savedAt: new Date(Date.now() - 2 * 86400000).toISOString(),
-      },
-    ],
-    finisherRank: null,
-    onboardingSeen: true,
-    createdAt: new Date(Date.now() - 5 * 86400000).toISOString(),
-  };
+function runCleanSlateMigration(): void {
+  try {
+    if (localStorage.getItem(KEYS.CLEAN_SLATE_DONE) === '1') return;
+    if (localStorage.getItem(KEYS.CURRENT_USER_ID) === 'user-demo-k7m2ox') {
+      localStorage.removeItem(KEYS.CURRENT_USER_ID);
+    }
+    const oldUsers = safeRead<User[] | null>(KEYS.USERS, null);
+    if (oldUsers) {
+      safeWrite(
+        KEYS.USERS,
+        oldUsers.filter((u) => u.id !== 'user-demo-k7m2ox')
+      );
+    }
+    const oldMsgs = safeRead<AdminMessage[] | null>(KEYS.MESSAGES, null);
+    if (oldMsgs) {
+      safeWrite(
+        KEYS.MESSAGES,
+        oldMsgs.filter((m) => m.id !== 'msg-seed-1')
+      );
+    }
+    const oldTeamChat = safeRead<TeamChatMessage[] | null>(KEYS.TEAM_CHAT, null);
+    if (oldTeamChat) {
+      safeWrite(
+        KEYS.TEAM_CHAT,
+        oldTeamChat.filter((m) => m.id !== 'tmsg-1' && m.id !== 'tmsg-2')
+      );
+    }
+    localStorage.setItem(KEYS.CLEAN_SLATE_DONE, '1');
+  } catch {
+    // ignore
+  }
 }
+
+runCleanSlateMigration();
 
 function mapUserFromDb(row: Record<string, unknown>): User {
   const rawAbilities = (row.warrior_abilities as Record<string, unknown>) || {};
@@ -181,7 +120,7 @@ function mapUserFromDb(row: Record<string, unknown>): User {
     password: String(row.password),
     role: (row.role as UserRole) || 'player',
     approvalStatus: (row.approval_status as ApprovalStatus) || 'approved',
-    teamId: String(row.team_id || 'team-lions'),
+    teamId: row.team_id ? String(row.team_id) : '',
     points: Number(row.points ?? 50),
     talents: Number(row.talents ?? 20),
     currentStage: Number(row.current_stage ?? 1),
@@ -265,7 +204,7 @@ export const dataService = {
         });
       }
 
-      if (teamsRes.data && teamsRes.data.length > 0) {
+      if (!teamsRes.error && Array.isArray(teamsRes.data)) {
         safeWrite(
           KEYS.TEAMS,
           teamsRes.data.map((r) => ({
@@ -280,7 +219,7 @@ export const dataService = {
         );
       }
 
-      if (stagesRes.data && stagesRes.data.length > 0) {
+      if (!stagesRes.error && Array.isArray(stagesRes.data)) {
         safeWrite(
           KEYS.STAGES,
           stagesRes.data.map((r) => ({
@@ -338,13 +277,11 @@ export const dataService = {
         );
       }
 
-      if (usersRes.data && usersRes.data.length > 0) {
+      if (!usersRes.error && Array.isArray(usersRes.data)) {
         const regularUsers = (usersRes.data as Array<Record<string, unknown>>)
           .filter((r) => !String(r.id).startsWith('subadmin-'))
           .map(mapUserFromDb);
-        if (regularUsers.length > 0) {
-          safeWrite(KEYS.USERS, regularUsers);
-        }
+        safeWrite(KEYS.USERS, regularUsers);
 
         // Also reconstruct any Co-Admin records embedded in users.warrior_abilities (works even before sub_admins column migration)
         const cfgNow = this.getConfig();
@@ -412,7 +349,7 @@ export const dataService = {
         );
       }
 
-      if (chatRes.data && chatRes.data.length > 0) {
+      if (!chatRes.error && Array.isArray(chatRes.data)) {
         safeWrite(
           KEYS.TEAM_CHAT,
           chatRes.data.map((r) => ({
@@ -428,10 +365,6 @@ export const dataService = {
         );
       }
 
-      // If stages or teams were empty in Supabase, seed them automatically
-      if (!stagesRes.data || stagesRes.data.length === 0) {
-        await this.pushAllLocalToSupabase();
-      }
       return true;
     } catch (err) {
       console.warn('Supabase hydration warning:', err);
@@ -1020,10 +953,9 @@ export const dataService = {
   // Users & Auth
   getAllUsers(): User[] {
     const users = safeRead<User[] | null>(KEYS.USERS, null);
-    if (!users || users.length === 0) {
-      const seed = [createDemoVeteranUser()];
-      safeWrite(KEYS.USERS, seed);
-      return seed;
+    if (!users) {
+      safeWrite(KEYS.USERS, []);
+      return [];
     }
     return users;
   },
@@ -1062,7 +994,7 @@ export const dataService = {
         password: updated.password,
         role: updated.role,
         approval_status: updated.approvalStatus,
-        team_id: updated.teamId,
+        team_id: updated.teamId || null,
         points: updated.points,
         talents: updated.talents,
         current_stage: updated.currentStage,
@@ -1209,18 +1141,6 @@ export const dataService = {
     if (localFound) return localFound;
     await this.hydrateFromSupabase();
     return this.loginWithPlayerCode(playerCode);
-  },
-
-  loginDemo(): User {
-    const users = this.getAllUsers();
-    let demo = users.find((u) => u.playerCode === 'K7M2OX');
-    if (!demo) {
-      demo = createDemoVeteranUser();
-      users.push(demo);
-      this.saveAllUsers(users);
-    }
-    this.setCurrentUserId(demo.id);
-    return demo;
   },
 
   logout(): void {
@@ -1745,7 +1665,7 @@ export const dataService = {
       if (patch.points !== undefined) dbPatch.points = patch.points;
       if (patch.talents !== undefined) dbPatch.talents = patch.talents;
       if (patch.role !== undefined) dbPatch.role = patch.role;
-      if (patch.teamId !== undefined) dbPatch.team_id = patch.teamId;
+      if (patch.teamId !== undefined) dbPatch.team_id = patch.teamId || null;
       if (patch.approvalStatus !== undefined) dbPatch.approval_status = patch.approvalStatus;
       void supabase.from('users').update(dbPatch).eq('id', userId);
     }

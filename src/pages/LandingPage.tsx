@@ -98,38 +98,46 @@ export const LandingPage: React.FC = () => {
           </h2>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 sm:gap-6 items-end max-w-2xl mx-auto pt-2 sm:pt-4">
-          {podiumSlots.map(({ entry, place, height, medalClass, label }) => (
-            <div key={place} className="flex flex-col items-center min-w-0">
-              {entry && (
-                <div className="mb-2 sm:mb-3 space-y-1 max-w-full">
-                  <div
-                    className={`w-10 h-10 sm:w-14 sm:h-14 rounded-full mx-auto flex items-center justify-center font-black bg-gradient-to-b ${medalClass} shadow-lg`}
-                  >
-                    {place === 1 ? <Crown className="w-5 h-5 sm:w-6 sm:h-6" /> : <Medal className="w-4 h-4 sm:w-5 sm:h-5" />}
+        {top3.length === 0 ? (
+          <div className="rounded-2xl bg-black/25 border border-[#D4AF37]/30 p-6 text-xs sm:text-sm font-bold text-[#E8DCC8] max-w-lg mx-auto">
+            {lang === 'ar'
+              ? 'منصة التتويج في انتظار أوائل المتسابقين — سجّل الآن وابدأ الماراثون!'
+              : 'The podium awaits our first marathon champions — sign up and start the race!'}
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-2 sm:gap-6 items-end max-w-2xl mx-auto pt-2 sm:pt-4">
+            {podiumSlots.map(({ entry, place, height, medalClass, label }) => (
+              <div key={place} className="flex flex-col items-center min-w-0">
+                {entry && (
+                  <div className="mb-2 sm:mb-3 space-y-1 max-w-full">
+                    <div
+                      className={`w-10 h-10 sm:w-14 sm:h-14 rounded-full mx-auto flex items-center justify-center font-black bg-gradient-to-b ${medalClass} shadow-lg`}
+                    >
+                      {place === 1 ? <Crown className="w-5 h-5 sm:w-6 sm:h-6" /> : <Medal className="w-4 h-4 sm:w-5 sm:h-5" />}
+                    </div>
+                    <div className="text-[11px] sm:text-sm font-black text-[#FFF7E6] truncate max-w-[85px] sm:max-w-[125px] mx-auto">
+                      {entry.name}
+                    </div>
+                    <div className="text-[10px] sm:text-[11px] font-extrabold text-[#FAE084]">
+                      {entry.points.toLocaleString()} {t.points}
+                    </div>
                   </div>
-                  <div className="text-[11px] sm:text-sm font-black text-[#FFF7E6] truncate max-w-[85px] sm:max-w-[125px] mx-auto">
-                    {entry.name}
-                  </div>
-                  <div className="text-[10px] sm:text-[11px] font-extrabold text-[#FAE084]">
-                    {entry.points.toLocaleString()} {t.points}
-                  </div>
-                </div>
-              )}
+                )}
 
-              <div
-                className={`w-full ${height} rounded-t-2xl flex flex-col items-center justify-center p-2 ${
-                  place === 1
-                    ? 'skeuo-brass text-[#2C1A0E]'
-                    : 'skeuo-maroon-panel border-t-2 border-[#D4AF37]/60'
-                }`}
-              >
-                <span className="text-xl sm:text-2xl font-black">#{place}</span>
-                <span className="text-[10px] font-extrabold opacity-90">{label}</span>
+                <div
+                  className={`w-full ${height} rounded-t-2xl flex flex-col items-center justify-center p-2 ${
+                    place === 1
+                      ? 'skeuo-brass text-[#2C1A0E]'
+                      : 'skeuo-maroon-panel border-t-2 border-[#D4AF37]/60'
+                  }`}
+                >
+                  <span className="text-xl sm:text-2xl font-black">#{place}</span>
+                  <span className="text-[10px] font-extrabold opacity-90">{label}</span>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
     </main>
   );

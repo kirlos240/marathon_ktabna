@@ -27,7 +27,8 @@ export const AuthPage: React.FC = () => {
   const [whatsapp, setWhatsapp] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [teamId, setTeamId] = useState(dataService.getTeams()[0].id);
+  const teams = dataService.getTeams();
+  const [teamId, setTeamId] = useState(teams[0]?.id || '');
 
   // Login fields — both methods clearly on the same tactile card
   const [loginName, setLoginName] = useState('');
@@ -39,8 +40,13 @@ export const AuthPage: React.FC = () => {
   const [generatedCode, setGeneratedCode] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
 
-  const teams = dataService.getTeams();
   const logoSrc = config.customLogoUrl || '/logo.png';
+
+  useEffect(() => {
+    if (!teamId && teams[0]?.id) {
+      setTeamId(teams[0].id);
+    }
+  }, [teams, teamId]);
 
   useEffect(() => {
     const mode = searchParams.get('mode');
@@ -101,19 +107,13 @@ export const AuthPage: React.FC = () => {
     if (!found) {
       setErrorMsg(
         lang === 'ar'
-          ? 'كود اللاعب غير موجود. تأكد من الكود المكون من 6 أحرف (مثل K7M2OX).'
-          : 'Player Code not found (example: K7M2OX).'
+          ? 'كود اللاعب غير موجود. تأكد من الكود المكون من 6 أحرف.'
+          : 'Player Code not found.'
       );
       return;
     }
     setUser(found);
     if (!found.onboardingSeen) setOnboardingOpen(true);
-    navigate('/map');
-  };
-
-  const handleQuickDemo = () => {
-    const demo = dataService.loginDemo();
-    setUser(demo);
     navigate('/map');
   };
 
@@ -281,11 +281,19 @@ export const AuthPage: React.FC = () => {
                       onChange={(e) => setTeamId(e.target.value)}
                       className="w-full bg-transparent px-2.5 py-2.5 text-sm outline-none dark:bg-[#140b0e]"
                     >
-                      {teams.map((tm) => (
-                        <option key={tm.id} value={tm.id}>
-                          {lang === 'ar' ? tm.nameAr : tm.nameEn}
+                      {teams.length === 0 ? (
+                        <option value="">
+                          {lang === 'ar'
+                            ? '— سيتم تعيين الفريق من الإدارة لاحقاً —'
+                            : '— Team will be assigned by Admin —'}
                         </option>
-                      ))}
+                      ) : (
+                        teams.map((tm) => (
+                          <option key={tm.id} value={tm.id}>
+                            {lang === 'ar' ? tm.nameAr : tm.nameEn}
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
                 </div>
@@ -368,17 +376,6 @@ export const AuthPage: React.FC = () => {
                 </form>
               </div>
             )}
-
-            <div className="mt-6 pt-5 border-t border-[#C9B596]/60 dark:border-[#4C332D]">
-              <button
-                type="button"
-                onClick={handleQuickDemo}
-                className="skeuo-btn skeuo-btn-gold w-full py-3 text-xs sm:text-sm"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>{t.quickDemoBtn}</span>
-              </button>
-            </div>
           </>
         )}
       </div>

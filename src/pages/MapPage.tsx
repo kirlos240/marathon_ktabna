@@ -78,6 +78,44 @@ export const MapPage: React.FC = () => {
     unlockedStages[unlockedStages.length - 1] ||
     stages[0];
 
+  if (!activeStage) {
+    return (
+      <main className="mx-auto max-w-3xl px-3 sm:px-4 pt-6 pb-28">
+        <section className="skeuo-parchment skeuo-stitched rounded-[2rem] p-6 sm:p-10 text-center space-y-5">
+          <div className="w-16 h-16 rounded-full skeuo-maroon-panel flex items-center justify-center mx-auto">
+            <Compass className="w-8 h-8 text-[#FAE084]" />
+          </div>
+          <h1 className="text-xl sm:text-2xl font-black text-[#5C162E] dark:text-[#FAE084]">
+            {lang === 'ar' ? 'الماراثون جاهز للانطلاق قريباً!' : 'Marathon Ready to Launch Soon!'}
+          </h1>
+          <p className="text-xs sm:text-sm text-[#5A3E35] dark:text-[#D7C3AE] max-w-md mx-auto leading-relaxed">
+            {lang === 'ar'
+              ? 'لم يقم الأدمن بإضافة المراحل والأصحاحات بعد. بمجرد إضافة المراحل ستظهر هنا على خريطة الرحلة.'
+              : 'No stages have been added by the Admin yet. Once added, they will appear on your journey map.'}
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => setTasksModalOpen(true)}
+              className="skeuo-btn skeuo-btn-gold px-4 py-2.5 text-xs"
+            >
+              <ClipboardList className="w-4 h-4" />
+              <span>{t.tasksBtn}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMessageModalOpen(true)}
+              className="skeuo-btn skeuo-btn-maroon px-4 py-2.5 text-xs"
+            >
+              <MessageSquare className="w-4 h-4 text-[#FAE084]" />
+              <span>{t.messageAdminBtn}</span>
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
   const handleStationClick = (stage: Stage) => {
     if (!isStageOpen(stage)) {
       const cd = getCountdownToStage(config.marathonStartDate, stage.id);

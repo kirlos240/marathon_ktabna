@@ -141,11 +141,16 @@ export const AdminPage: React.FC = () => {
   // Sync admin lists after initial Supabase hydration completes
   useEffect(() => {
     setUsers(dataService.getAllUsers());
-    setTeams(dataService.getTeams());
+    const nextTeams = dataService.getTeams();
+    setTeams(nextTeams);
+    if (!chatTeamId && nextTeams[0]?.id) {
+      setChatTeamId(nextTeams[0].id);
+      setTeamMsgs(dataService.getTeamMessages(nextTeams[0].id));
+    }
     setReports(dataService.getReports());
     setStoreItems(dataService.getStoreItems());
     setCoupons(dataService.getCoupons());
-  }, [config, stages]);
+  }, [config, stages, chatTeamId]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -1632,6 +1637,7 @@ export const AdminPage: React.FC = () => {
                           }
                           className="rounded bg-white/70 dark:bg-black/30 px-2 py-1 font-bold outline-none"
                         >
+                          <option value="">{lang === 'ar' ? '— بدون فريق —' : '— No Team —'}</option>
                           {teams.map((tm) => (
                             <option key={tm.id} value={tm.id}>
                               {lang === 'ar' ? tm.nameAr : tm.nameEn}
