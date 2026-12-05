@@ -12,6 +12,7 @@ import {
   MessageCircle,
   MessageSquare,
   Plus,
+  RefreshCw,
   Send,
   Settings,
   Shield,
@@ -42,6 +43,7 @@ import {
   VerseLine,
 } from '../types/models';
 import { getScheduledDateStr } from '../utils/dateEngine';
+import { decryptForPrimaryAdmin } from '../utils/passwordCrypto';
 
 type AdminTab = 'schedule' | 'stages' | 'customization' | 'teams' | 'players' | 'admins';
 
@@ -95,10 +97,12 @@ export const AdminPage: React.FC = () => {
     username: string;
     password: string;
   } | null>(null);
+  const [decryptedSubPasswords, setDecryptedSubPasswords] = useState<Record<string, string>>({});
+  const [subResetDrafts, setSubResetDrafts] = useState<Record<string, string>>({});
 
   // Schedule & Global Controls state
   const [newAdminUser, setNewAdminUser] = useState(config.adminUsername);
-  const [newAdminPass, setNewAdminPass] = useState(config.adminPassword);
+  const [newAdminPass, setNewAdminPass] = useState('');
 
   // Stage Editor state
   const [editingStageId, setEditingStageId] = useState<number>(stages[0]?.id || 1);
@@ -137,6 +141,55 @@ export const AdminPage: React.FC = () => {
   // Players & Approvals & Inbox state
   const [users, setUsers] = useState(() => dataService.getAllUsers());
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [refreshingPlayers, setRefreshingPlayers] = useState(false);
+
+  const handleRefreshFromCloud = async () => {
+    setRefreshingPlayers(true);
+    try {
+      await dataService.hydrateFromSupabase();
+      refreshConfig();
+      refreshStages();
+      refreshMessages();
+      setUsers(dataService.getAllUsers());
+      setTeams(dataService.getTeams());
+      setReports(dataService.getReports());
+    } finally {
+      setRefreshingPlayers(false);
+    }
+  };
+
+  // Auto-sync latest pending players whenever Admin opens Players tab
+  useEffect(() => {
+    if (session && activeTab === 'players') {
+      void handleRefreshFromCloud();
+    }
+  }, [activeTab, Boolean(session)]);
+
+  // Decrypt Co-Admin passwords strictly for Primary Admin display
+  useEffect(() => {
+    if (!session?.isPrimary || config.subAdmins.length === 0) {
+      setDecryptedSubPasswords({});
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const entries = await Promise.all(
+        config.subAdmins.map(async (s) => {
+          const dec = await decryptForPrimaryAdmin(s.encryptedPassword);
+          return [s.id, dec] as const;
+        })
+      );
+      if (cancelled) return;
+      const map: Record<string, string> = {};
+      for (const [id, val] of entries) {
+        if (val) map[id] = val;
+      }
+      setDecryptedSubPasswords(map);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.isPrimary, config.subAdmins]);
 
   // Sync admin lists after initial Supabase hydration completes
   useEffect(() => {
@@ -687,7 +740,9 @@ export const AdminPage: React.FC = () => {
                         dir="ltr"
                         value={newAdminPass}
                         onChange={(e) => setNewAdminPass(e.target.value)}
-                        placeholder="Password"
+                        placeholder={
+                          lang === 'ar' ? 'كلمة مرور جديدة (اختياري)' : 'New Password (optional)'
+                        }
                         className="skeuo-inset rounded-xl px-3 py-2 font-bold outline-none"
                       />
                     </div>
@@ -699,17 +754,19 @@ export const AdminPage: React.FC = () => {
                       </span>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (newAdminUser.trim().length < 3 || newAdminPass.trim().length < 4) return;
-                          setConfig({
-                            ...config,
-                            adminUsername: newAdminUser.trim(),
-                            adminPassword: newAdminPass.trim(),
-                          });
+                        onClick={async () => {
+                          if (newAdminUser.trim().length < 3) return;
+                          if (newAdminPass.trim().length > 0 && newAdminPass.trim().length < 4) return;
+                          await dataService.updatePrimaryAdminCredentials(
+                            newAdminUser.trim(),
+                            newAdminPass.trim() || undefined
+                          );
+                          refreshConfig();
+                          setNewAdminPass('');
                           showToast(
                             lang === 'ar'
-                              ? 'تم حفظ بيانات دخول الأدمن'
-                              : 'Admin credentials saved'
+                              ? 'تم حفظ بيانات دخول الأدمن (مشفّرة)'
+                              : 'Admin credentials saved (encrypted)'
                           );
                         }}
                         className="skeuo-btn skeuo-btn-gold px-4 py-2 text-xs shrink-0"
@@ -1526,13 +1583,31 @@ export const AdminPage: React.FC = () => {
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Players + Approve / Reject / Delete */}
-            <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-3">
-              <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
-                {lang === 'ar'
-                  ? `المتسابقون والموافقات (${pendingUsers.length} بانتظار Approve)`
-                  : `Players & Approvals (${pendingUsers.length} pending)`}
-              </h2>
+            <section className="skeuo-parchment skeuo-stitched rounded-3xl p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
+                  {lang === 'ar'
+                    ? `المتسابقون والموافقات (${pendingUsers.length} بانتظار Approve)`
+                    : `Players & Approvals (${pendingUsers.length} pending)`}
+                </h2>
+                <button
+                  type="button"
+                  disabled={refreshingPlayers}
+                  onClick={handleRefreshFromCloud}
+                  className="skeuo-btn skeuo-btn-gold px-3 py-1.5 text-[11px]"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshingPlayers ? 'animate-spin' : ''}`} />
+                  <span>{lang === 'ar' ? 'تحديث' : 'Refresh'}</span>
+                </button>
+              </div>
 
+              {users.length === 0 ? (
+                <div className="skeuo-inset rounded-2xl p-6 text-center text-xs font-bold text-[#7C6055]">
+                  {lang === 'ar'
+                    ? 'لا يوجد متسابقون مسجلون حتى الآن. اضغط «تحديث» عند تسجيل متسابق جديد.'
+                    : 'No registered runners yet. Click Refresh when a new runner signs up.'}
+                </div>
+              ) : (
               <div className="space-y-2.5 max-h-[460px] overflow-y-auto pe-1">
                 {users.map((u) => (
                   <div key={u.id} className="skeuo-inset rounded-2xl p-3 text-xs space-y-2">
@@ -1591,7 +1666,7 @@ export const AdminPage: React.FC = () => {
                               setSelectedPromoteUserId(u.id);
                               setSubDisplayName(u.name);
                               setSubUsername(u.playerCode.toLowerCase());
-                              setSubPassword(u.password);
+                              setSubPassword('');
                               setActiveTab('admins');
                             }}
                             className="skeuo-btn skeuo-btn-gold px-2.5 py-1 text-[10px]"
@@ -1670,6 +1745,7 @@ export const AdminPage: React.FC = () => {
                   </div>
                 ))}
               </div>
+              )}
             </section>
 
             {/* Support Inbox */}
@@ -1764,13 +1840,14 @@ export const AdminPage: React.FC = () => {
             </h2>
 
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                const res = dataService.addOrPromoteSubAdmin({
+                const plainInputPass = subPassword.trim();
+                const res = await dataService.addOrPromoteSubAdmin({
                   linkedUserId: selectedPromoteUserId || undefined,
                   displayName: subDisplayName,
                   username: subUsername,
-                  password: subPassword,
+                  password: plainInputPass,
                   permissions: subPerms,
                 });
                 if (res.error === 'INVALID_FIELDS') {
@@ -1790,7 +1867,9 @@ export const AdminPage: React.FC = () => {
                     ? {
                         displayName: res.created.displayName,
                         username: res.created.username,
-                        password: res.created.password,
+                        password:
+                          plainInputPass ||
+                          (lang === 'ar' ? '(نفس كلمة مرور المتسابق)' : '(Same runner password)'),
                       }
                     : null
                 );
@@ -1822,7 +1901,7 @@ export const AdminPage: React.FC = () => {
                     if (picked) {
                       setSubDisplayName(picked.name);
                       setSubUsername(picked.playerCode.toLowerCase());
-                      setSubPassword(picked.password);
+                      setSubPassword('');
                     }
                   }}
                   className="w-full skeuo-inset rounded-xl px-3 py-2 font-bold outline-none"
@@ -1870,13 +1949,19 @@ export const AdminPage: React.FC = () => {
                 <div>
                   <label className="font-extrabold block mb-1">Password</label>
                   <input
-                    type="text"
-                    required
+                    type="password"
+                    required={!selectedPromoteUserId}
                     minLength={4}
                     dir="ltr"
                     value={subPassword}
                     onChange={(e) => setSubPassword(e.target.value)}
-                    placeholder="••••"
+                    placeholder={
+                      selectedPromoteUserId
+                        ? lang === 'ar'
+                          ? 'اتركه فارغاً للإبقاء على كلمة المرور'
+                          : 'Leave empty to keep existing'
+                        : '••••'
+                    }
                     className="w-full skeuo-inset rounded-xl px-3 py-2 font-bold outline-none"
                   />
                 </div>
@@ -1946,8 +2031,13 @@ export const AdminPage: React.FC = () => {
                         <div className="font-black text-sm text-[#5C162E] dark:text-[#FAE084]">
                           {sub.displayName}
                         </div>
-                        <div className="text-[11px] font-bold text-[#7C6055]" dir="ltr">
-                          @{sub.username} • pass: {sub.password}
+                        <div className="text-[11px] font-bold text-[#7C6055] break-all" dir="ltr">
+                          @{sub.username} • pass:{' '}
+                          {decryptedSubPasswords[sub.id]
+                            ? decryptedSubPasswords[sub.id]
+                            : lang === 'ar'
+                              ? '🔐 مشفّر (عيّن كلمة مرور لإظهارها)'
+                              : '🔐 Encrypted (set password to view)'}
                         </div>
                       </div>
 
@@ -2007,6 +2097,42 @@ export const AdminPage: React.FC = () => {
                         </label>
                       ))}
                     </div>
+
+                    {!decryptedSubPasswords[sub.id] && (
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#C9B596]/40 dark:border-[#4C332D]/60">
+                        <input
+                          type="password"
+                          dir="ltr"
+                          minLength={4}
+                          value={subResetDrafts[sub.id] || ''}
+                          onChange={(e) =>
+                            setSubResetDrafts((prev) => ({ ...prev, [sub.id]: e.target.value }))
+                          }
+                          placeholder={
+                            lang === 'ar'
+                              ? 'تعيين كلمة مرور جديدة (4+ أحرف)'
+                              : 'Set new password (4+ chars)'
+                          }
+                          className="flex-1 min-w-[140px] rounded-lg bg-white/70 dark:bg-black/30 px-2.5 py-1.5 text-[11px] font-bold outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const draft = (subResetDrafts[sub.id] || '').trim();
+                            if (draft.length < 4) return;
+                            await dataService.updateSubAdminPassword(sub.id, draft);
+                            refreshConfig();
+                            setSubResetDrafts((prev) => ({ ...prev, [sub.id]: '' }));
+                            showToast(
+                              lang === 'ar' ? 'تم تحديث كلمة المرور وتشفيرها' : 'Password updated'
+                            );
+                          }}
+                          className="skeuo-btn skeuo-btn-gold px-3 py-1.5 text-[11px]"
+                        >
+                          {lang === 'ar' ? 'حفظ وإظهار' : 'Save'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

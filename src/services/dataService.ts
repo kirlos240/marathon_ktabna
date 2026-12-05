@@ -1363,13 +1363,13 @@ export const dataService = {
     const updatedFavs = exists
       ? user.favorites.filter((f) => f.id !== exists.id)
       : [
-        {
-          ...verse,
-          id: `fav-${verse.stageId}-${verse.verseNumber}-${Date.now()}`,
-          savedAt: new Date().toISOString(),
-        },
-        ...user.favorites,
-      ];
+          {
+            ...verse,
+            id: `fav-${verse.stageId}-${verse.verseNumber}-${Date.now()}`,
+            savedAt: new Date().toISOString(),
+          },
+          ...user.favorites,
+        ];
     return this.updateUser({ ...user, favorites: updatedFavs });
   },
 
@@ -1772,7 +1772,7 @@ export const dataService = {
     return updated.filter((m) => m.teamId === teamId);
   },
   subscribeToTeamChat(teamId: string, onNewMsg: (msg: TeamChatMessage) => void): () => void {
-    if (!isSupabaseConfigured || !supabase) return () => { };
+    if (!isSupabaseConfigured || !supabase) return () => {};
     const channel = supabase
       .channel(`team-chat-${teamId}`)
       .on(

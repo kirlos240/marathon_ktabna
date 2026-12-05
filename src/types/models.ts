@@ -281,6 +281,7 @@ export interface SubAdminAccount {
   displayName: string;
   username: string;
   password: string;
+  encryptedPassword?: string;
   active: boolean;
   permissions: AdminPermissions;
   createdAt: string;

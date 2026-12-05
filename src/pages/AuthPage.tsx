@@ -53,10 +53,10 @@ export const AuthPage: React.FC = () => {
     if (mode === 'login' || mode === 'signup') setAuthTab(mode);
   }, [searchParams]);
 
-  const handleSignUp = (e: React.FormEvent) => {
+  const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    const res = dataService.signUp({ name, whatsapp, email, password, teamId });
+    const res = await dataService.signUp({ name, whatsapp, email, password, teamId });
     if (res.error === 'INVALID_FIELDS') {
       setErrorMsg(
         lang === 'ar'
