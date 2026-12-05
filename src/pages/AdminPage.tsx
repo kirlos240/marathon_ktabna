@@ -153,18 +153,19 @@ export const AdminPage: React.FC = () => {
       setUsers(dataService.getAllUsers());
       setTeams(dataService.getTeams());
       setReports(dataService.getReports());
-      setCoupons(dataService.getCoupons());
     } finally {
       setRefreshingPlayers(false);
     }
   };
 
+  // Auto-sync latest pending players whenever Admin opens Players tab
   useEffect(() => {
     if (session && activeTab === 'players') {
       void handleRefreshFromCloud();
     }
   }, [activeTab, Boolean(session)]);
 
+  // Decrypt Co-Admin passwords strictly for Primary Admin display
   useEffect(() => {
     if (!session?.isPrimary || config.subAdmins.length === 0) {
       setDecryptedSubPasswords({});
@@ -190,6 +191,7 @@ export const AdminPage: React.FC = () => {
     };
   }, [session?.isPrimary, config.subAdmins]);
 
+  // Sync admin lists after initial Supabase hydration completes
   useEffect(() => {
     setUsers(dataService.getAllUsers());
     const nextTeams = dataService.getTeams();
@@ -255,20 +257,20 @@ export const AdminPage: React.FC = () => {
     if (found) setEditingStage(JSON.parse(JSON.stringify(found)));
   };
 
-  const handleSaveStage = async () => {
+  const handleSaveStage = () => {
     if (!editingStage) return;
-    await dataService.updateStage(editingStage);
+    dataService.updateStage(editingStage);
     refreshStages();
     showToast(
       lang === 'ar' ? `تم حفظ المرحلة ${editingStage.dayNumber}` : `Saved Stage ${editingStage.dayNumber}`
     );
   };
 
-  const handleCreateNewStage = async (e: React.FormEvent) => {
+  const handleCreateNewStage = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newStageTitleAr.trim()) return;
     const dayNum = Number(newStageDay) || stages.length + 1;
-    const updatedList = await dataService.addStage({
+    const updatedList = dataService.addStage({
       dayNumber: dayNum,
       visibilityMode: 'auto',
       isBoss: newStageIsBoss,
@@ -289,7 +291,7 @@ export const AdminPage: React.FC = () => {
         verses: [
           {
             number: 1,
-            textAr: 'بِمَ يُزَكِّي الشَّابُّ طَرِيقَهُ؟ بِحِفْظِهِ إِيَّاهُ حَسَبَ كَلاَمِكَ.',
+            textAr: 'بِمَ يُزَكِّي الشَّابُّ طَرِيقَهُ؟ بِحِفْظِهِ إِيَّاهُ حَسَبَ كَلاَمِكَ.',
             textEn: 'How can a young person stay on the path of purity? By living according to your word.',
           },
         ],
@@ -341,8 +343,8 @@ export const AdminPage: React.FC = () => {
     showToast(lang === 'ar' ? 'تمت إضافة المرحلة الجديدة!' : 'New stage added!');
   };
 
-  const handleDeleteStage = async (id: number) => {
-    const remaining = await dataService.deleteStage(id);
+  const handleDeleteStage = (id: number) => {
+    const remaining = dataService.deleteStage(id);
     refreshStages();
     if (remaining[0]) {
       setEditingStageId(remaining[0].id);
@@ -415,6 +417,7 @@ export const AdminPage: React.FC = () => {
     }
   };
 
+  // Live-resolve permissions in case Main Admin updated a Co-Admin while logged in
   const activeSub =
     session && !session.isPrimary
       ? config.subAdmins.find((s) => s.id === session.adminId)
@@ -575,7 +578,7 @@ export const AdminPage: React.FC = () => {
 
   return (
     <main className="mx-auto max-w-6xl px-3 sm:px-4 py-4 sm:py-6 space-y-5 sm:space-y-6">
-      {/* Header Banner */}
+      {/* Header Banner (No manual Supabase sync button) */}
       <section className="skeuo-maroon-panel skeuo-stitched rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl skeuo-brass flex items-center justify-center">
@@ -620,8 +623,8 @@ export const AdminPage: React.FC = () => {
             <>
               <button
                 type="button"
-                onClick={async () => {
-                  await dataService.openAllPassedDays(config.marathonStartDate);
+                onClick={() => {
+                  dataService.openAllPassedDays(config.marathonStartDate);
                   refreshStages();
                   showToast(lang === 'ar' ? 'تم فتح كل الأيام الماضية' : 'Opened all passed days');
                 }}
@@ -633,8 +636,8 @@ export const AdminPage: React.FC = () => {
 
               <button
                 type="button"
-                onClick={async () => {
-                  await dataService.unlockAll43Stages();
+                onClick={() => {
+                  dataService.unlockAll43Stages();
                   setConfig({ ...config, unlockAllOverride: true });
                   refreshStages();
                   showToast(lang === 'ar' ? 'تم فتح كل المراحل' : 'Unlocked all stages');
@@ -880,8 +883,8 @@ export const AdminPage: React.FC = () => {
                     </div>
                     <select
                       value={st.visibilityMode}
-                      onChange={async (e) => {
-                        await dataService.setStageVisibility(st.id, e.target.value as StageVisibilityMode);
+                      onChange={(e) => {
+                        dataService.setStageVisibility(st.id, e.target.value as StageVisibilityMode);
                         refreshStages();
                       }}
                       className="rounded-lg bg-white/70 dark:bg-[#24161b] border border-[#C9B596] px-2 py-1 text-[11px] font-bold outline-none"
@@ -1263,7 +1266,7 @@ export const AdminPage: React.FC = () => {
                     {r.status === 'open' ? (
                       <button
                         type="button"
-                        onClick={async () => setReports(await dataService.resolveReport(r.id))}
+                        onClick={() => setReports(dataService.resolveReport(r.id))}
                         className="skeuo-btn skeuo-btn-gold px-3 py-1 text-[11px]"
                       >
                         Resolve
@@ -1361,10 +1364,10 @@ export const AdminPage: React.FC = () => {
             </div>
 
             <form
-              onSubmit={async (e) => {
+              onSubmit={(e) => {
                 e.preventDefault();
                 if (!newCouponCode.trim()) return;
-                const updated = await dataService.addCoupon({
+                const updated = dataService.addCoupon({
                   code: newCouponCode.trim().toUpperCase(),
                   talentsBonus: Number(newCouponTalents) || 25,
                   pointsBonus: Number(newCouponPoints) || 100,
@@ -1412,7 +1415,7 @@ export const AdminPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 4: TEAMS & REAL-TIME TEAM CHAT */}
+      {/* TAB 4: TEAMS & REAL-TIME TEAM CHAT (CREATE + DELETE TEAMS) */}
       {currentTab === 'teams' && effectivePerms.teams && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4">
@@ -1420,10 +1423,10 @@ export const AdminPage: React.FC = () => {
               {lang === 'ar' ? 'إدارة الفرق (إنشاء وحذف)' : 'Manage Teams (Create & Delete)'}
             </h2>
             <form
-              onSubmit={async (e) => {
+              onSubmit={(e) => {
                 e.preventDefault();
                 if (!newTeamNameAr.trim()) return;
-                const updated = await dataService.createTeam({
+                const updated = dataService.createTeam({
                   nameAr: newTeamNameAr.trim(),
                   nameEn: newTeamNameEn.trim() || newTeamNameAr.trim(),
                   mottoAr: newTeamMottoAr.trim() || 'تشدد وتشجع',
@@ -1496,8 +1499,8 @@ export const AdminPage: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={async () => {
-                      const updated = await dataService.deleteTeam(tm.id);
+                    onClick={() => {
+                      const updated = dataService.deleteTeam(tm.id);
                       setTeams(updated);
                       showToast(lang === 'ar' ? 'تم حذف الفرقة' : 'Team deleted');
                     }}
@@ -1545,39 +1548,12 @@ export const AdminPage: React.FC = () => {
             </div>
 
             <form
-              onSubmit={async (e) => {
+              onSubmit={(e) => {
                 e.preventDefault();
                 if (!adminChatDraft.trim() || !chatTeamId) return;
-                const adminActor = users[0] || {
-                  id: session.adminId,
-                  playerCode: 'ADMIN',
-                  name: 'Admin',
-                  whatsapp: '',
-                  email: '',
-                  password: '',
-                  role: 'admin' as UserRole,
-                  approvalStatus: 'approved' as const,
-                  teamId: chatTeamId,
-                  points: 0,
-                  talents: 0,
-                  currentStage: 1,
-                  dailyStreak: 0,
-                  answerStreak: 0,
-                  lastCompletedDate: null,
-                  warriorAbilities: { shieldOfFaith: 1, swordOfSpirit: 1, beltOfTruth: 1, helmetOfSalvation: 1 },
-                  warriorStats: { knowledge: 25, speed: 25, wisdom: 25, consistency: 25 },
-                  unlockedWitnesses: [],
-                  completedStages: {},
-                  claimedReadings: [],
-                  claimedTasks: [],
-                  redeemedCoupons: [],
-                  inventory: { shieldOfFaithItem: 0, helmetOfSalvationItem: 0, streakProtector: 0, timeFreeze: 0, hintScroll: 0, talentBooster: 0 },
-                  favorites: [],
-                  finisherRank: null,
-                  onboardingSeen: true,
-                  createdAt: new Date().toISOString(),
-                };
-                const updated = await dataService.sendTeamMessage(
+                const adminActor = users[0];
+                if (!adminActor) return;
+                const updated = dataService.sendTeamMessage(
                   { ...adminActor, name: 'Admin', role: 'admin' },
                   chatTeamId,
                   adminChatDraft
@@ -1606,6 +1582,7 @@ export const AdminPage: React.FC = () => {
       {currentTab === 'players' && effectivePerms.players && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Players + Approve / Reject / Delete */}
             <section className="skeuo-parchment skeuo-stitched rounded-3xl p-4 sm:p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
@@ -1656,9 +1633,10 @@ export const AdminPage: React.FC = () => {
                         {u.approvalStatus !== 'approved' && (
                           <button
                             type="button"
-                            onClick={async () => {
-                              const updated = await dataService.adminAdjustUser(u.id, { approvalStatus: 'approved' });
-                              setUsers(updated);
+                            onClick={() => {
+                              setUsers(
+                                dataService.adminAdjustUser(u.id, { approvalStatus: 'approved' })
+                              );
                               showToast(lang === 'ar' ? `تم اعتماد ${u.name}` : `Approved ${u.name}`);
                             }}
                             className="skeuo-btn bg-emerald-700 text-white px-2.5 py-1 text-[11px]"
@@ -1670,9 +1648,10 @@ export const AdminPage: React.FC = () => {
                         {u.approvalStatus === 'pending' && (
                           <button
                             type="button"
-                            onClick={async () => {
-                              const updated = await dataService.adminAdjustUser(u.id, { approvalStatus: 'rejected' });
-                              setUsers(updated);
+                            onClick={() => {
+                              setUsers(
+                                dataService.adminAdjustUser(u.id, { approvalStatus: 'rejected' })
+                              );
                             }}
                             className="skeuo-btn bg-amber-700 text-white px-2.5 py-1 text-[11px]"
                           >
@@ -1699,9 +1678,8 @@ export const AdminPage: React.FC = () => {
                         )}
                         <button
                           type="button"
-                          onClick={async () => {
-                            const updated = await dataService.deleteUser(u.id);
-                            setUsers(updated);
+                          onClick={() => {
+                            setUsers(dataService.deleteUser(u.id));
                             showToast(lang === 'ar' ? 'تم حذف المتسابق' : 'Player removed');
                           }}
                           className="skeuo-btn bg-rose-800 text-white px-2.5 py-1 text-[11px]"
@@ -1716,10 +1694,11 @@ export const AdminPage: React.FC = () => {
                       <div className="flex items-center gap-1.5">
                         <select
                           value={u.role}
-                          onChange={async (e) => {
-                            const updated = await dataService.adminAdjustUser(u.id, { role: e.target.value as UserRole });
-                            setUsers(updated);
-                          }}
+                          onChange={(e) =>
+                            setUsers(
+                              dataService.adminAdjustUser(u.id, { role: e.target.value as UserRole })
+                            )
+                          }
                           className="rounded bg-white/70 dark:bg-black/30 px-2 py-1 font-bold outline-none"
                         >
                           <option value="player">Player</option>
@@ -1728,10 +1707,9 @@ export const AdminPage: React.FC = () => {
                         </select>
                         <select
                           value={u.teamId}
-                          onChange={async (e) => {
-                            const updated = await dataService.adminAdjustUser(u.id, { teamId: e.target.value });
-                            setUsers(updated);
-                          }}
+                          onChange={(e) =>
+                            setUsers(dataService.adminAdjustUser(u.id, { teamId: e.target.value }))
+                          }
                           className="rounded bg-white/70 dark:bg-black/30 px-2 py-1 font-bold outline-none"
                         >
                           <option value="">{lang === 'ar' ? '— بدون فريق —' : '— No Team —'}</option>
@@ -1746,20 +1724,18 @@ export const AdminPage: React.FC = () => {
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={async () => {
-                            const updated = await dataService.adminAdjustUser(u.id, { points: u.points + 50 });
-                            setUsers(updated);
-                          }}
+                          onClick={() =>
+                            setUsers(dataService.adminAdjustUser(u.id, { points: u.points + 50 }))
+                          }
                           className="skeuo-btn skeuo-btn-gold px-2.5 py-1 text-[10px]"
                         >
                           +50 Pts ({u.points})
                         </button>
                         <button
                           type="button"
-                          onClick={async () => {
-                            const updated = await dataService.adminAdjustUser(u.id, { talents: u.talents + 20 });
-                            setUsers(updated);
-                          }}
+                          onClick={() =>
+                            setUsers(dataService.adminAdjustUser(u.id, { talents: u.talents + 20 }))
+                          }
                           className="skeuo-btn skeuo-btn-maroon px-2.5 py-1 text-[10px]"
                         >
                           +20T ({u.talents})
@@ -1803,10 +1779,10 @@ export const AdminPage: React.FC = () => {
                         />
                         <button
                           type="button"
-                          onClick={async () => {
+                          onClick={() => {
                             const d = replyDrafts[m.id];
                             if (!d?.trim()) return;
-                            await dataService.replyToMessage(m.id, d.trim());
+                            dataService.replyToMessage(m.id, d.trim());
                             refreshMessages();
                           }}
                           className="skeuo-btn skeuo-btn-maroon px-3 py-1 text-[11px]"
@@ -1821,7 +1797,7 @@ export const AdminPage: React.FC = () => {
             </section>
           </div>
 
-          {/* Review Runner Chosen Verses */}
+          {/* Review Runner Chosen Verses («مراجعة الآيات التي اختارها المتسابقون») */}
           <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-3">
             <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-2">
               <Heart className="w-5 h-5 text-rose-600" />
@@ -1852,7 +1828,7 @@ export const AdminPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 6: CO-ADMINS & GRANULAR PERMISSIONS */}
+      {/* TAB 6: CO-ADMINS & GRANULAR PERMISSIONS (PRIMARY ADMIN ONLY) */}
       {currentTab === 'admins' && session.isPrimary && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <section className="lg:col-span-5 skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4 text-xs">
