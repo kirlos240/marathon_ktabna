@@ -289,6 +289,7 @@ export const dataService = {
           .map(mapUserFromDb);
         safeWrite(KEYS.USERS, regularUsers);
 
+        // Also reconstruct any Co-Admin records embedded in users.warrior_abilities (works even before sub_admins column migration)
         const cfgNow = this.getConfig();
         const mergedSubs = new Map<string, SubAdminAccount>();
         for (const s of cfgNow.subAdmins) mergedSubs.set(s.username.trim().toLowerCase(), s);
@@ -477,7 +478,7 @@ export const dataService = {
           password: u.password,
           role: u.role,
           approval_status: u.approvalStatus,
-          team_id: u.teamId || null,
+          team_id: u.teamId,
           points: u.points,
           talents: u.talents,
           current_stage: u.currentStage,
@@ -503,7 +504,6 @@ export const dataService = {
       return { ok: false, error: String(err) };
     }
   },
-
   // Preferences
   getTheme(): ThemeMode {
     return localStorage.getItem(KEYS.THEME) === 'dark' ? 'dark' : 'light';
@@ -581,6 +581,7 @@ export const dataService = {
       };
     }
 
+    // Fallback: also allow any User with role === 'admin' (e.g. promoted via role dropdown) using name or playerCode
     const adminUser = this.getAllUsers().find(
       (usr) =>
         usr.role === 'admin' &&
@@ -631,6 +632,7 @@ export const dataService = {
       (await verifyPassword(p, cfg.adminPassword));
 
     if (matchesOwner || matchesPrimaryConfig) {
+      // Auto-upgrade legacy plaintext primary admin password to PBKDF2 hash
       if (matchesPrimaryConfig && !isHashedPassword(cfg.adminPassword)) {
         const hashed = await hashPassword(p);
         this.saveConfig({ ...cfg, adminPassword: hashed });
@@ -994,7 +996,7 @@ export const dataService = {
   // Teams
   getTeams(): Team[] {
     const stored = safeRead<Team[] | null>(KEYS.TEAMS, null);
-    if (stored === null) {
+    if (!stored) {
       safeWrite(KEYS.TEAMS, TEAMS);
       return TEAMS;
     }
@@ -1004,12 +1006,12 @@ export const dataService = {
     safeWrite(KEYS.TEAMS, teams);
     return teams;
   },
-  async createTeam(team: Omit<Team, 'id'>): Promise<Team[]> {
+  createTeam(team: Omit<Team, 'id'>): Team[] {
     const next: Team = { ...team, id: `team-${Date.now()}` };
     const updated = [...this.getTeams(), next];
     this.saveTeams(updated);
     if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.from('teams').upsert({
+      void supabase.from('teams').upsert({
         id: next.id,
         name_ar: next.nameAr,
         name_en: next.nameEn,
@@ -1018,17 +1020,14 @@ export const dataService = {
         emblem_color: next.emblemColor,
         logo_url: next.logoUrl,
       });
-      if (error) console.error('Create team error:', error.message);
     }
     return updated;
   },
-  async deleteTeam(teamId: string): Promise<Team[]> {
+  deleteTeam(teamId: string): Team[] {
     const updated = this.getTeams().filter((t) => t.id !== teamId);
     this.saveTeams(updated);
     if (isSupabaseConfigured && supabase) {
-      await supabase.from('users').update({ team_id: null }).eq('team_id', teamId);
-      const { error } = await supabase.from('teams').delete().eq('id', teamId);
-      if (error) console.error('Delete team error:', error.message);
+      void supabase.from('teams').delete().eq('id', teamId);
     }
     return updated;
   },
@@ -1113,8 +1112,8 @@ export const dataService = {
       localStorage.removeItem(KEYS.CURRENT_USER_ID);
     }
   },
-  async upsertUserToSupabase(updated: User): Promise<{ ok: boolean; error?: string }> {
-    if (!isSupabaseConfigured || !supabase) return { ok: false, error: 'NOT_CONFIGURED' };
+  async upsertUserToSupabase(updated: User): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) return;
     const payload = {
       id: updated.id,
       player_code: updated.playerCode,
@@ -1144,17 +1143,10 @@ export const dataService = {
       onboarding_seen: updated.onboardingSeen,
     };
     const { error } = await supabase.from('users').upsert(payload);
-    if (error) {
-      console.error('Supabase User Upsert Error:', error.message, error.details);
-      if (payload.team_id !== null) {
-        const retry = await supabase.from('users').upsert({ ...payload, team_id: null });
-        if (!retry.error) return { ok: true };
-        console.error('Retry Upsert Error:', retry.error.message);
-        return { ok: false, error: retry.error.message };
-      }
-      return { ok: false, error: error.message };
+    if (error && payload.team_id !== null) {
+      // Fallback if team_id references a removed team
+      await supabase.from('users').upsert({ ...payload, team_id: null });
     }
-    return { ok: true };
   },
   updateUser(updated: User): User {
     const users = this.getAllUsers();
@@ -1189,9 +1181,6 @@ export const dataService = {
     password: string;
     teamId: string;
   }): Promise<{ user?: User; error?: string }> {
-    if (isSupabaseConfigured && supabase) {
-      await this.hydrateFromSupabase();
-    }
     const users = this.getAllUsers();
     const trimmedName = payload.name.trim();
     const trimmedWa = payload.whatsapp.trim();
@@ -1374,13 +1363,13 @@ export const dataService = {
     const updatedFavs = exists
       ? user.favorites.filter((f) => f.id !== exists.id)
       : [
-          {
-            ...verse,
-            id: `fav-${verse.stageId}-${verse.verseNumber}-${Date.now()}`,
-            savedAt: new Date().toISOString(),
-          },
-          ...user.favorites,
-        ];
+        {
+          ...verse,
+          id: `fav-${verse.stageId}-${verse.verseNumber}-${Date.now()}`,
+          savedAt: new Date().toISOString(),
+        },
+        ...user.favorites,
+      ];
     return this.updateUser({ ...user, favorites: updatedFavs });
   },
 
@@ -1391,7 +1380,7 @@ export const dataService = {
       correctCount: number;
       totalQuestions: number;
       rawPoints: number;
-      avgSpeedRatio: number;
+      avgSpeedRatio: number; // 0..1
       newAnswerStreak: number;
       usedTalentBooster: boolean;
     }
@@ -1461,6 +1450,7 @@ export const dataService = {
 
     const nextStage = Math.min(43, Math.max(user.currentStage, payload.stageId + 1));
 
+    // Update 4-axis Warrior Radar Stats
     const nextStats = {
       knowledge: Math.min(100, Math.round(user.warriorStats.knowledge * 0.7 + percentage * 0.35)),
       speed: Math.min(
@@ -1514,6 +1504,7 @@ export const dataService = {
     });
   },
 
+  // Boss 3 Treasure Chests (wager points, Helmet turns Darkness -> Empty, Steal Arena + Shield of Faith)
   playTreasureChest(
     user: User,
     wagerPoints: number,
@@ -1538,7 +1529,7 @@ export const dataService = {
     let netTalentsChange = 0;
 
     if (effectiveOutcome === 'light') {
-      netPointsChange = safeWager;
+      netPointsChange = safeWager; // 2x total return -> +safeWager net
       netTalentsChange = stealArenaActive ? 25 : 15;
     } else if (effectiveOutcome === 'empty') {
       netPointsChange = 0;
@@ -1546,6 +1537,7 @@ export const dataService = {
       netPointsChange = -Math.ceil(safeWager * 0.5);
     }
 
+    // Steal Arena event (50% chance rival attempts a steal)
     if (stealArenaActive) {
       const rivalStrikes = Math.random() < 0.65;
       if (rivalStrikes) {
@@ -1780,7 +1772,7 @@ export const dataService = {
     return updated.filter((m) => m.teamId === teamId);
   },
   subscribeToTeamChat(teamId: string, onNewMsg: (msg: TeamChatMessage) => void): () => void {
-    if (!isSupabaseConfigured || !supabase) return () => {};
+    if (!isSupabaseConfigured || !supabase) return () => { };
     const channel = supabase
       .channel(`team-chat-${teamId}`)
       .on(
