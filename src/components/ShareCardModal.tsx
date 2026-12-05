@@ -36,13 +36,46 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   onClose,
   verseText,
   reference,
-  stageNumber,
 }) => {
-  const { user, config, lang, t } = useApp();
+  const { config, lang, t } = useApp();
   const [downloading, setDownloading] = useState(false);
   const logoSrc = config.customLogoUrl || '/logo.png';
+  const meetingLogoSrc = '/meeting-logo.jpg';
 
   if (!isOpen) return null;
+
+  const loadImg = (src: string) =>
+    new Promise<HTMLImageElement>((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(img);
+      img.src = src;
+    });
+
+  const drawCircularLogo = (
+    ctx: CanvasRenderingContext2D,
+    img: HTMLImageElement,
+    cx: number,
+    cy: number,
+    outerR: number,
+    innerR: number
+  ) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+    ctx.fillStyle = '#D4AF37';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.clip();
+    if (img.complete && img.naturalWidth > 0) {
+      ctx.drawImage(img, cx - innerR, cy - innerR, innerR * 2, innerR * 2);
+    }
+    ctx.restore();
+  };
 
   const handleDownload = async () => {
     setDownloading(true);
@@ -79,33 +112,20 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
       ctx.lineWidth = 4;
       ctx.stroke();
 
-      // Load and draw circular Logo
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      await new Promise<void>((resolve) => {
-        img.onload = () => resolve();
-        img.onerror = () => resolve();
-        img.src = logoSrc;
-      });
+      // Load and draw both circular logos (Bible Study Family + Youth Meeting)
+      const [bibleImg, meetingImg] = await Promise.all([
+        loadImg(logoSrc),
+        loadImg(meetingLogoSrc),
+      ]);
 
-      if (img.complete && img.naturalWidth > 0) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(540, 210, 88, 0, Math.PI * 2);
-        ctx.fillStyle = '#D4AF37';
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(540, 210, 80, 0, Math.PI * 2);
-        ctx.clip();
-        ctx.drawImage(img, 460, 130, 160, 160);
-        ctx.restore();
-      }
+      drawCircularLogo(ctx, bibleImg, 445, 205, 82, 74);
+      drawCircularLogo(ctx, meetingImg, 635, 205, 82, 74);
 
-      // Header Label
+      // Header Label (without stage number)
       ctx.fillStyle = '#5C162E';
       ctx.font = 'bold 34px Cairo, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`${t.appName} • ${t.stage} ${stageNumber}`, 540, 345);
+      ctx.fillText(t.appName, 540, 345);
 
       // Divider
       ctx.strokeStyle = '#D4AF37';
@@ -142,7 +162,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
 
       const url = canvas.toDataURL('image/png');
       const link = document.createElement('a');
-      link.download = `marathon-ketabna-stage-${stageNumber}.png`;
+      link.download = 'marathon-ketabna-verse.png';
       link.href = url;
       link.click();
     } finally {
@@ -171,16 +191,25 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
         {/* Visual Skeuomorphic Card Preview */}
         <div className="skeuo-maroon-panel rounded-2xl p-4 shadow-2xl">
           <div className="skeuo-parchment skeuo-stitched rounded-2xl p-6 text-center space-y-4">
-            <div className="w-16 h-16 rounded-full skeuo-brass p-0.5 mx-auto">
-              <img
-                src={logoSrc}
-                alt={t.appFamily}
-                className="w-full h-full rounded-full object-cover bg-[#F5EFE6]"
-              />
+            <div className="flex items-center justify-center gap-4">
+              <div className="w-16 h-16 rounded-full skeuo-brass p-0.5">
+                <img
+                  src={logoSrc}
+                  alt={t.appFamily}
+                  className="w-full h-full rounded-full object-cover bg-white"
+                />
+              </div>
+              <div className="w-16 h-16 rounded-full skeuo-brass p-0.5">
+                <img
+                  src={meetingLogoSrc}
+                  alt="اجتماع شباب كنيسة مارمينا"
+                  className="w-full h-full rounded-full object-cover bg-white"
+                />
+              </div>
             </div>
 
             <div className="text-xs font-black uppercase tracking-wider text-[#5C162E] dark:text-[#FAE084]">
-              {t.appName} • {t.stage} {stageNumber}
+              {t.appName}
             </div>
 
             <p className="font-scripture text-xl sm:text-2xl font-bold leading-relaxed text-[#2D1B15] dark:text-[#F5EBD9]">
