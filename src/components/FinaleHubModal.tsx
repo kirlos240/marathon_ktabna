@@ -141,13 +141,16 @@ export const FinaleHubModal: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-black/75 backdrop-blur-xs">
       <div className="skeuo-parchment skeuo-stitched w-full max-w-3xl max-h-[92dvh] rounded-[2rem] p-4 sm:p-7 overflow-y-auto relative space-y-5 sm:space-y-6">
-        <button
-          type="button"
-          onClick={() => setFinaleModalOpen(false)}
-          className="skeuo-btn skeuo-btn-parchment w-8 h-8 rounded-full p-0 absolute top-4 end-4"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex justify-end -mb-6">
+          <button
+            type="button"
+            onClick={() => setFinaleModalOpen(false)}
+            className="skeuo-btn skeuo-btn-parchment w-8 h-8 rounded-full p-0 relative z-10"
+            aria-label={t.close}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
         <div className="text-center space-y-2">
           <div className="w-16 h-16 rounded-full skeuo-brass flex items-center justify-center mx-auto">

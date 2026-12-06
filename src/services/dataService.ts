@@ -1875,6 +1875,7 @@ export const dataService = {
       role?: UserRole;
       teamId?: string;
       approvalStatus?: ApprovalStatus;
+      unlockedWitnesses?: number[];
     }
   ): User[] {
     const users = this.getAllUsers().map((u) =>
@@ -1888,6 +1889,9 @@ export const dataService = {
       if (patch.role !== undefined) dbPatch.role = patch.role;
       if (patch.teamId !== undefined) dbPatch.team_id = patch.teamId || null;
       if (patch.approvalStatus !== undefined) dbPatch.approval_status = patch.approvalStatus;
+      if (patch.unlockedWitnesses !== undefined) {
+        dbPatch.unlocked_witnesses = patch.unlockedWitnesses;
+      }
       execBg('admin_adjust_user', supabase.from('users').update(dbPatch).eq('id', userId));
     }
     return users;

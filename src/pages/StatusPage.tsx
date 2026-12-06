@@ -67,13 +67,18 @@ export const StatusPage: React.FC = () => {
                   {user.playerCode}
                 </span>
               </div>
-              <p className="text-sm font-extrabold text-[#3E2723] dark:text-[#F5EBD9]">
-                {lang === 'ar' ? currentRank.nameAr : currentRank.nameEn} •{' '}
-                {userTeam ? (lang === 'ar' ? userTeam.nameAr : userTeam.nameEn) : ''}
-              </p>
-              <div className="flex items-center gap-3 text-xs font-bold text-[#7C6055] dark:text-[#D7C3AE] mt-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-extrabold text-[#3E2723] dark:text-[#F5EBD9]">
+                <span>{lang === 'ar' ? currentRank.nameAr : currentRank.nameEn}</span>
+                {userTeam && (
+                  <>
+                    <span>•</span>
+                    <span>{lang === 'ar' ? userTeam.nameAr : userTeam.nameEn}</span>
+                  </>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#7C6055] dark:text-[#D7C3AE] mt-1">
                 <span>
-                  {completedCount}/43 {t.completedStages}
+                  {completedCount}/{Math.max(stages.length, 43)} {t.completedStages}
                 </span>
                 <span>•</span>
                 <span className="flex items-center gap-1 text-amber-600 dark:text-[#FAE084]">

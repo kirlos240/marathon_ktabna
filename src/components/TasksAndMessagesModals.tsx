@@ -22,21 +22,23 @@ export const TasksModal: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs">
       <div className="skeuo-parchment skeuo-stitched w-full max-w-xl max-h-[88dvh] rounded-3xl p-4 sm:p-6 flex flex-col relative">
-        <button
-          type="button"
-          onClick={() => setTasksModalOpen(false)}
-          className="skeuo-btn skeuo-btn-parchment w-8 h-8 rounded-full p-0 absolute top-4 end-4"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-11 h-11 rounded-2xl skeuo-maroon-panel flex items-center justify-center">
-            <ClipboardList className="w-5 h-5 text-[#FAE084]" />
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl skeuo-maroon-panel flex items-center justify-center shrink-0">
+              <ClipboardList className="w-5 h-5 text-[#FAE084]" />
+            </div>
+            <h2 className="text-lg sm:text-xl font-black text-[#5C162E] dark:text-[#FAE084] truncate">
+              {t.tasksModalTitle}
+            </h2>
           </div>
-          <h2 className="text-xl font-black text-[#5C162E] dark:text-[#FAE084]">
-            {t.tasksModalTitle}
-          </h2>
+          <button
+            type="button"
+            onClick={() => setTasksModalOpen(false)}
+            className="skeuo-btn skeuo-btn-parchment w-8 h-8 rounded-full p-0 shrink-0"
+            aria-label={t.close}
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
         <div className="overflow-y-auto space-y-3 pe-1">
@@ -136,21 +138,23 @@ export const MessageAdminModal: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs">
       <div className="skeuo-parchment skeuo-stitched w-full max-w-lg max-h-[90dvh] rounded-3xl p-4 sm:p-6 flex flex-col relative">
-        <button
-          type="button"
-          onClick={() => setMessageModalOpen(false)}
-          className="skeuo-btn skeuo-btn-parchment w-8 h-8 rounded-full p-0 absolute top-4 end-4"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-11 h-11 rounded-2xl skeuo-maroon-panel flex items-center justify-center">
-            <MessageSquare className="w-5 h-5 text-[#FAE084]" />
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl skeuo-maroon-panel flex items-center justify-center shrink-0">
+              <MessageSquare className="w-5 h-5 text-[#FAE084]" />
+            </div>
+            <h2 className="text-lg sm:text-xl font-black text-[#5C162E] dark:text-[#FAE084] truncate">
+              {t.msgModalTitle}
+            </h2>
           </div>
-          <h2 className="text-xl font-black text-[#5C162E] dark:text-[#FAE084]">
-            {t.msgModalTitle}
-          </h2>
+          <button
+            type="button"
+            onClick={() => setMessageModalOpen(false)}
+            className="skeuo-btn skeuo-btn-parchment w-8 h-8 rounded-full p-0 shrink-0"
+            aria-label={t.close}
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
         <form onSubmit={handleSend} className="space-y-3 mb-5">

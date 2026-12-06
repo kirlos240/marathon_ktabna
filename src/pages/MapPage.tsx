@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
   Award,
   BookOpen,
@@ -30,6 +30,7 @@ import {
 
 export const MapPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const {
     user,
     config,
@@ -54,6 +55,14 @@ export const MapPage: React.FC = () => {
     const id = window.setInterval(() => setTick((n) => n + 1), 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (location.hash === '#stages-map') {
+      document.getElementById('stages-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (location.pathname === '/map' && !location.hash) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [location.pathname, location.hash]);
 
   if (!user) {
     return <Navigate to="/auth?mode=login" replace />;
@@ -251,7 +260,7 @@ export const MapPage: React.FC = () => {
       )}
 
       {/* WINDING 43-STAGE VERTICAL MAP */}
-      <section className="skeuo-leather skeuo-stitched rounded-[2rem] p-4 sm:p-8 relative overflow-hidden">
+      <section id="stages-map" className="skeuo-leather skeuo-stitched rounded-[2rem] p-4 sm:p-8 relative overflow-hidden scroll-mt-20">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
           <h2 className="text-lg sm:text-xl font-black text-[#FAE084] flex items-center gap-2">
             <Sparkles className="w-5 h-5" />

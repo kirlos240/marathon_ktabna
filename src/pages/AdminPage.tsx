@@ -1409,6 +1409,98 @@ export const AdminPage: React.FC = () => {
                   </div>
                 </div>
 
+                {/* STAGE WITNESS EDITOR (سحابة الشهود) */}
+                <div className="skeuo-inset rounded-2xl p-3.5 space-y-2.5 text-xs">
+                  <div className="font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-[#D4AF37]" />
+                    <span>
+                      {lang === 'ar'
+                        ? 'شاهد سحابة الشهود لهذه المرحلة'
+                        : 'Stage Cloud of Witnesses Card'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="font-bold block mb-1">
+                        {lang === 'ar' ? 'اسم الشاهد (عربي)' : 'Witness Name (AR)'}
+                      </label>
+                      <input
+                        type="text"
+                        value={editingStage.witness.nameAr}
+                        onChange={(e) =>
+                          setEditingStage({
+                            ...editingStage,
+                            witness: { ...editingStage.witness, nameAr: e.target.value },
+                          })
+                        }
+                        className="w-full rounded-lg bg-white/70 dark:bg-black/30 px-2.5 py-1.5 font-bold outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold block mb-1">
+                        {lang === 'ar' ? 'اللقب / الوصف' : 'Witness Title / Role'}
+                      </label>
+                      <input
+                        type="text"
+                        value={editingStage.witness.titleAr}
+                        onChange={(e) =>
+                          setEditingStage({
+                            ...editingStage,
+                            witness: {
+                              ...editingStage.witness,
+                              titleAr: e.target.value,
+                              titleEn: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full rounded-lg bg-white/70 dark:bg-black/30 px-2.5 py-1.5 font-bold outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="font-bold block mb-1">
+                        {lang === 'ar' ? 'الآية / الاقتباس' : 'Witness Quote / Verse'}
+                      </label>
+                      <input
+                        type="text"
+                        value={editingStage.witness.quoteAr}
+                        onChange={(e) =>
+                          setEditingStage({
+                            ...editingStage,
+                            witness: {
+                              ...editingStage.witness,
+                              quoteAr: e.target.value,
+                              quoteEn: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full rounded-lg bg-white/70 dark:bg-black/30 px-2.5 py-1.5 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold block mb-1">
+                        {lang === 'ar' ? 'الشاهد (المرجع)' : 'Verse Reference'}
+                      </label>
+                      <input
+                        type="text"
+                        value={editingStage.witness.verseRefAr}
+                        onChange={(e) =>
+                          setEditingStage({
+                            ...editingStage,
+                            witness: {
+                              ...editingStage.witness,
+                              verseRefAr: e.target.value,
+                              verseRefEn: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full rounded-lg bg-white/70 dark:bg-black/30 px-2.5 py-1.5 outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                   <button
                     type="button"
@@ -2144,6 +2236,40 @@ export const AdminPage: React.FC = () => {
                         </button>
                       </div>
                     </div>
+
+                    {stages.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#C9B596]/40 dark:border-[#4C332D]/60">
+                        <span className="text-[10px] font-bold text-[#7C6055]">
+                          {lang === 'ar' ? 'سحابة الشهود:' : 'Witnesses:'}
+                        </span>
+                        {stages.map((st) => {
+                          const hasW = u.unlockedWitnesses.includes(st.id);
+                          return (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={() => {
+                                const nextW = hasW
+                                  ? u.unlockedWitnesses.filter((w) => w !== st.id)
+                                  : [...u.unlockedWitnesses, st.id];
+                                setUsers(
+                                  dataService.adminAdjustUser(u.id, { unlockedWitnesses: nextW })
+                                );
+                              }}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-black cursor-pointer border ${
+                                hasW
+                                  ? 'skeuo-brass text-[#2C1A0E] border-[#8d6b10]'
+                                  : 'bg-black/10 dark:bg-black/30 text-[#7C6055] border-transparent'
+                              }`}
+                              title={lang === 'ar' ? st.witness.nameAr : st.witness.nameEn}
+                            >
+                              {hasW ? '✓ ' : '+ '}
+                              {lang === 'ar' ? st.witness.nameAr : st.witness.nameEn} (#{st.dayNumber})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

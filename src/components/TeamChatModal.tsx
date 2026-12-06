@@ -50,46 +50,48 @@ export const TeamChatModal: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs">
       <div className="skeuo-parchment skeuo-stitched w-full max-w-lg h-[85dvh] rounded-3xl p-4 sm:p-5 flex flex-col relative">
-        <button
-          type="button"
-          onClick={() => setTeamChatModalOpen(false)}
-          className="skeuo-btn skeuo-btn-parchment w-8 h-8 rounded-full p-0 absolute top-4 end-4"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
         {/* Team Chat Header */}
-        <div className="flex items-center gap-3 pb-3 border-b border-[#C9B596]/70 dark:border-[#4C332D]">
-          <div className="w-11 h-11 rounded-full skeuo-brass p-0.5 overflow-hidden shrink-0">
-            <img
-              src={activeTeam?.logoUrl || '/logo.png'}
-              alt={activeTeam?.nameEn || 'Team'}
-              className="w-full h-full rounded-full object-cover bg-[#F5EFE6]"
-            />
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#C9B596]/70 dark:border-[#4C332D]">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="w-11 h-11 rounded-full skeuo-brass p-0.5 overflow-hidden shrink-0">
+              <img
+                src={activeTeam?.logoUrl || '/logo.png'}
+                alt={activeTeam?.nameEn || 'Team'}
+                className="w-full h-full rounded-full object-cover bg-[#F5EFE6]"
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-1.5">
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span className="truncate">{t.teamChatBtn}</span>
+              </h2>
+              {teams.length === 0 ? (
+                <span className="text-xs font-bold text-[#7C6055] dark:text-[#D7C3AE]">
+                  {lang === 'ar' ? 'لا توجد فرق بعد' : 'No teams yet'}
+                </span>
+              ) : (
+                <select
+                  value={selectedTeamId}
+                  onChange={(e) => setSelectedTeamId(e.target.value)}
+                  className="text-xs font-bold bg-transparent outline-none text-[#7C6055] dark:text-[#D7C3AE] max-w-full"
+                >
+                  {teams.map((tm) => (
+                    <option key={tm.id} value={tm.id} className="dark:bg-[#24161b]">
+                      {lang === 'ar' ? tm.nameAr : tm.nameEn}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-1.5">
-              <MessageCircle className="w-4 h-4" />
-              <span>{t.teamChatBtn}</span>
-            </h2>
-            {teams.length === 0 ? (
-              <span className="text-xs font-bold text-[#7C6055] dark:text-[#D7C3AE]">
-                {lang === 'ar' ? 'لا توجد فرق بعد' : 'No teams yet'}
-              </span>
-            ) : (
-              <select
-                value={selectedTeamId}
-                onChange={(e) => setSelectedTeamId(e.target.value)}
-                className="text-xs font-bold bg-transparent outline-none text-[#7C6055] dark:text-[#D7C3AE]"
-              >
-                {teams.map((tm) => (
-                  <option key={tm.id} value={tm.id} className="dark:bg-[#24161b]">
-                    {lang === 'ar' ? tm.nameAr : tm.nameEn}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => setTeamChatModalOpen(false)}
+            className="skeuo-btn skeuo-btn-parchment w-8 h-8 rounded-full p-0 shrink-0"
+            aria-label={t.close}
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
         {/* Messages Stream */}
@@ -115,7 +117,6 @@ export const TeamChatModal: React.FC = () => {
                   >
                     <div className="flex items-center gap-1.5 font-black text-[10px] opacity-85">
                       <span>{m.userName}</span>
-                      <span>({m.playerCode})</span>
                       {m.role !== 'player' && (
                         <span className="px-1.5 py-0.2 rounded bg-amber-400/25 text-[#FAE084] inline-flex items-center gap-0.5">
                           <Shield className="w-2.5 h-2.5" />

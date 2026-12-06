@@ -26,14 +26,16 @@ export const StageCardModal: React.FC<StageCardModalProps> = ({
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-xs">
       <div className="skeuo-parchment skeuo-stitched w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-[2rem] p-5 sm:p-6 relative">
-        <button
-          type="button"
-          onClick={onClose}
-          className="skeuo-btn skeuo-btn-parchment w-8 h-8 rounded-full p-0 absolute top-4 end-4"
-          aria-label={t.close}
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex justify-end -mb-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className="skeuo-btn skeuo-btn-parchment w-8 h-8 rounded-full p-0 relative z-10"
+            aria-label={t.close}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
         {/* Station Medallion Header */}
         <div className="flex flex-col items-center text-center mb-5">

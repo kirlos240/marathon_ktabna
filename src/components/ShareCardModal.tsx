@@ -173,19 +173,21 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs">
       <div className="skeuo-parchment skeuo-stitched w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl p-4 sm:p-6 relative">
-        <button
-          type="button"
-          onClick={onClose}
-          className="skeuo-btn skeuo-btn-parchment w-8 h-8 rounded-full p-0 absolute top-4 end-4"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
-        <div className="flex items-center gap-2 mb-4">
-          <Share2 className="w-5 h-5 text-[#5C162E] dark:text-[#FAE084]" />
-          <h3 className="text-lg font-black text-[#5C162E] dark:text-[#FAE084]">
-            {t.shareCardTitle}
-          </h3>
+        <div className="flex items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2 min-w-0">
+            <Share2 className="w-5 h-5 text-[#5C162E] dark:text-[#FAE084] shrink-0" />
+            <h3 className="text-base sm:text-lg font-black text-[#5C162E] dark:text-[#FAE084] truncate">
+              {t.shareCardTitle}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="skeuo-btn skeuo-btn-parchment w-8 h-8 rounded-full p-0 shrink-0"
+            aria-label={t.close}
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
         {/* Visual Skeuomorphic Card Preview */}
