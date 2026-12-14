@@ -32,6 +32,7 @@ import {
 import { useApp } from '../contexts/AppContext';
 import { SeasonalTheme, useSeason } from '../contexts/SeasonContext';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
+import { authService } from '../services/authService';
 import { dataService } from '../services/dataService';
 import {
   AdminPermissionKey,
@@ -87,6 +88,12 @@ export const AdminPage: React.FC = () => {
   });
   const [usernameInput, setUsernameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
+  const [authGateMode, setAuthGateMode] = useState<'supabase' | 'legacy'>('supabase');
+  const [supaAuthTab, setSupaAuthTab] = useState<'login' | 'signup'>('login');
+  const [supaEmail, setSupaEmail] = useState('');
+  const [supaPassword, setSupaPassword] = useState('');
+  const [supaFullName, setSupaFullName] = useState('');
+  const [supaNotice, setSupaNotice] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [gateError, setGateError] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>('schedule');
@@ -259,7 +266,66 @@ export const AdminPage: React.FC = () => {
     }
   };
 
+  const handleSupabaseAdminAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setVerifying(true);
+    setGateError(false);
+    setSupaNotice(null);
+    try {
+      const res =
+        supaAuthTab === 'signup'
+          ? await authService.signUpAdminWithEmail(supaEmail, supaPassword, supaFullName)
+          : await authService.signInAdminWithEmail(supaEmail, supaPassword);
+
+      if (res.error) {
+        setSupaNotice(res.error);
+        return;
+      }
+      if (res.needsEmailConfirmation) {
+        setSupaNotice(
+          lang === 'ar'
+            ? 'تم إنشاء الحساب في Authentication وprofiles وuser_roles! يرجى تأكيد الإيميل من رسالتك (أو تعطيل Confirm Email من إعدادات Supabase Auth).'
+            : 'Account created in Auth, profiles & user_roles! Please confirm your email (or disable Confirm Email in Supabase Auth settings).'
+        );
+        return;
+      }
+      if (res.profile) {
+        if (res.profile.role === 'member') {
+          setSupaNotice(
+            lang === 'ar'
+              ? `تم تسجيل الدخول (${res.profile.email}) بدور member. يجب ترقية الدور إلى admin أو super_admin في جدول user_roles للدخول للوحة الإدارة.`
+              : `Signed in as member (${res.profile.email}). Promote role to admin or super_admin in user_roles to access /admin.`
+          );
+          return;
+        }
+        const isPrimary = res.profile.role === 'super_admin';
+        const authSession: AdminSession = {
+          isPrimary,
+          adminId: res.profile.id,
+          displayName: res.profile.fullName,
+          username: res.profile.email,
+          permissions: {
+            schedule: isPrimary || res.profile.role === 'admin',
+            stages: true,
+            customization: isPrimary,
+            teams: true,
+            players: true,
+            branding: isPrimary,
+          },
+        };
+        sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(authSession));
+        setSession(authSession);
+        refreshConfig();
+        refreshStages();
+        setUsers(dataService.getAllUsers());
+      }
+    } finally {
+      setVerifying(false);
+    }
+  };
+
   const handleAdminLogout = () => {
+    void authService.signOut();
     sessionStorage.removeItem(ADMIN_SESSION_KEY);
     setSession(null);
     setUsernameInput('');
@@ -464,7 +530,126 @@ export const AdminPage: React.FC = () => {
           </h1>
           <p className="text-xs text-[#7C6055] dark:text-[#D7C3AE]">{t.adminGateDesc}</p>
 
-          <form onSubmit={handleUnlock} className="space-y-3">
+          <div className="skeuo-inset rounded-2xl p-1 grid grid-cols-2 gap-1 text-xs font-extrabold">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthGateMode('supabase');
+                setGateError(false);
+                setSupaNotice(null);
+              }}
+              className={`py-2 rounded-xl cursor-pointer ${
+                authGateMode === 'supabase' ? 'skeuo-btn-maroon text-white' : 'text-[#5A3E35] dark:text-[#D7C3AE]'
+              }`}
+            >
+              {lang === 'ar' ? 'Supabase Auth (إيميل)' : 'Supabase Auth'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthGateMode('legacy');
+                setGateError(false);
+                setSupaNotice(null);
+              }}
+              className={`py-2 rounded-xl cursor-pointer ${
+                authGateMode === 'legacy' ? 'skeuo-btn-maroon text-white' : 'text-[#5A3E35] dark:text-[#D7C3AE]'
+              }`}
+            >
+              {lang === 'ar' ? 'دخول سريع (Username)' : 'Username Login'}
+            </button>
+          </div>
+
+          {authGateMode === 'supabase' ? (
+            <form onSubmit={handleSupabaseAdminAuth} className="space-y-3">
+              <div className="flex justify-center gap-2 text-xs font-extrabold">
+                <button
+                  type="button"
+                  onClick={() => setSupaAuthTab('login')}
+                  className={`px-3 py-1 rounded-lg cursor-pointer ${
+                    supaAuthTab === 'login' ? 'skeuo-brass text-[#2C1A0E]' : 'opacity-70'
+                  }`}
+                >
+                  {lang === 'ar' ? 'تسجيل دخول' : 'Sign In'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSupaAuthTab('signup')}
+                  className={`px-3 py-1 rounded-lg cursor-pointer ${
+                    supaAuthTab === 'signup' ? 'skeuo-brass text-[#2C1A0E]' : 'opacity-70'
+                  }`}
+                >
+                  {lang === 'ar' ? 'إنشاء حساب أدمن' : 'Sign Up'}
+                </button>
+              </div>
+
+              {supaAuthTab === 'signup' && (
+                <div className="skeuo-inset rounded-xl flex items-center px-3">
+                  <UserIcon className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                  <input
+                    type="text"
+                    required
+                    value={supaFullName}
+                    onChange={(e) => setSupaFullName(e.target.value)}
+                    placeholder={lang === 'ar' ? 'الاسم الكامل' : 'Full Name'}
+                    className="w-full min-w-0 bg-transparent px-3 py-3 text-sm font-bold outline-none"
+                  />
+                </div>
+              )}
+
+              <div className="skeuo-inset rounded-xl flex items-center px-3">
+                <UserIcon className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                <input
+                  type="email"
+                  required
+                  dir="ltr"
+                  value={supaEmail}
+                  onChange={(e) => setSupaEmail(e.target.value)}
+                  placeholder="admin@church.org"
+                  className="w-full min-w-0 bg-transparent px-3 py-3 text-sm font-bold outline-none"
+                />
+              </div>
+
+              <div className="skeuo-inset rounded-xl flex items-center px-3">
+                <KeyRound className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  dir="ltr"
+                  value={supaPassword}
+                  onChange={(e) => setSupaPassword(e.target.value)}
+                  placeholder={lang === 'ar' ? 'كلمة المرور (6+ أحرف)' : 'Password (6+ chars)'}
+                  className="w-full min-w-0 bg-transparent px-3 py-3 text-sm font-bold outline-none"
+                />
+              </div>
+
+              {supaNotice && (
+                <p className="text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-500/10 rounded-xl p-2.5">
+                  {supaNotice}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={verifying}
+                className="skeuo-btn skeuo-btn-maroon w-full py-3 text-sm"
+              >
+                <Shield className="w-4 h-4 text-[#FAE084]" />
+                <span>
+                  {verifying
+                    ? lang === 'ar'
+                      ? 'جاري التنفيذ...'
+                      : 'Processing...'
+                    : supaAuthTab === 'signup'
+                      ? lang === 'ar'
+                        ? 'تسجيل حساب جديد'
+                        : 'Create Account'
+                      : t.adminAccessBtn}
+                </span>
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleUnlock} className="space-y-3">
             <div className="skeuo-inset rounded-xl flex items-center px-3">
               <UserIcon className="w-4 h-4 text-[#D4AF37] shrink-0" />
               <input
@@ -500,21 +685,22 @@ export const AdminPage: React.FC = () => {
                   : 'Invalid username or password'}
               </p>
             )}
-            <button
-              type="submit"
-              disabled={verifying}
-              className="skeuo-btn skeuo-btn-maroon w-full py-3 text-sm"
-            >
-              <Shield className="w-4 h-4 text-[#FAE084]" />
-              <span>
-                {verifying
-                  ? lang === 'ar'
-                    ? 'جاري التحقق...'
-                    : 'Verifying...'
-                  : t.adminAccessBtn}
-              </span>
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={verifying}
+                className="skeuo-btn skeuo-btn-maroon w-full py-3 text-sm"
+              >
+                <Shield className="w-4 h-4 text-[#FAE084]" />
+                <span>
+                  {verifying
+                    ? lang === 'ar'
+                      ? 'جاري التحقق...'
+                      : 'Verifying...'
+                    : t.adminAccessBtn}
+                </span>
+              </button>
+            </form>
+          )}
         </div>
       </main>
     );
