@@ -1,166 +1,92 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { getT } from '../i18n/translations';
-import { dataService } from '../services/dataService';
-import { AdminMessage, AppConfig, Language, Stage, ThemeMode, User } from '../types/models';
+import { supabase } from '../lib/supabaseClient';
+import { AuthProfile, authService } from '../services/authService';
+
+export type Language = 'ar' | 'en';
+export type ThemeMode = 'light' | 'dark';
 
 interface AppContextValue {
-  user: User | null;
-  setUser: (user: User | null) => void;
-  config: AppConfig;
-  setConfig: (cfg: AppConfig) => void;
-  refreshConfig: () => void;
-  stages: Stage[];
-  refreshStages: () => void;
-  theme: ThemeMode;
-  toggleTheme: () => void;
   lang: Language;
   setLang: (lang: Language) => void;
-  t: ReturnType<typeof getT>;
-  previewUnlockAll: boolean;
-  setPreviewUnlockAll: (val: boolean) => void;
-  onboardingOpen: boolean;
-  setOnboardingOpen: (val: boolean) => void;
-  tasksModalOpen: boolean;
-  setTasksModalOpen: (val: boolean) => void;
-  messageModalOpen: boolean;
-  setMessageModalOpen: (val: boolean) => void;
-  finaleModalOpen: boolean;
-  setFinaleModalOpen: (val: boolean) => void;
-  teamChatModalOpen: boolean;
-  setTeamChatModalOpen: (val: boolean) => void;
-  messages: AdminMessage[];
-  refreshMessages: () => void;
-  logout: () => void;
+  theme: ThemeMode;
+  toggleTheme: () => void;
+  authProfile: AuthProfile | null;
+  authLoading: boolean;
+  refreshAuth: () => Promise<void>;
+  signOut: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUserState] = useState<User | null>(() => dataService.getCurrentUser());
-  const [config, setConfigState] = useState<AppConfig>(() => dataService.getConfig());
-  const [stages, setStages] = useState<Stage[]>(() => dataService.getStages());
-  const [theme, setTheme] = useState<ThemeMode>(() => dataService.getTheme());
-  const [lang, setLangState] = useState<Language>(() => dataService.getLanguage());
-  const [previewUnlockAll, setPreviewUnlockAllState] = useState<boolean>(() =>
-    dataService.getPreviewUnlockAll()
+  const [lang, setLangState] = useState<Language>(() =>
+    localStorage.getItem('bsf_lang_v1') === 'en' ? 'en' : 'ar'
   );
+  const [theme, setTheme] = useState<ThemeMode>(() =>
+    localStorage.getItem('bsf_theme_v1') === 'dark' ? 'dark' : 'light'
+  );
+  const [authProfile, setAuthProfile] = useState<AuthProfile | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
-  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
-  const [tasksModalOpen, setTasksModalOpen] = useState<boolean>(false);
-  const [messageModalOpen, setMessageModalOpen] = useState<boolean>(false);
-  const [finaleModalOpen, setFinaleModalOpen] = useState<boolean>(false);
-  const [teamChatModalOpen, setTeamChatModalOpen] = useState<boolean>(false);
-  const [messages, setMessages] = useState<AdminMessage[]>(() => dataService.getMessages());
+  const refreshAuth = async () => {
+    if (!supabase) {
+      setAuthProfile(null);
+      setAuthLoading(false);
+      return;
+    }
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) {
+      setAuthProfile(null);
+      setAuthLoading(false);
+      return;
+    }
+    const prof = await authService.fetchProfileAndRole(data.user.id, data.user.email || '');
+    setAuthProfile(prof);
+    setAuthLoading(false);
+  };
 
   useEffect(() => {
-    void dataService.hydrateFromSupabase().then((hydrated) => {
-      if (!hydrated) return;
-      setConfigState(dataService.getConfig());
-      setStages(dataService.getStages());
-      setMessages(dataService.getMessages());
-      const current = dataService.getCurrentUser();
-      if (current) setUserState(current);
+    void refreshAuth();
+    if (!supabase) return;
+    const { data: sub } = supabase.auth.onAuthStateChange(() => {
+      void refreshAuth();
     });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-    dataService.setTheme(theme);
-  }, [theme]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    root.lang = lang;
-    dataService.setLanguage(lang);
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.lang = lang;
+    localStorage.setItem('bsf_lang_v1', lang);
   }, [lang]);
 
   useEffect(() => {
-    if (config.customBgUrl) {
-      document.body.style.backgroundImage = `url(${config.customBgUrl})`;
-      document.body.style.backgroundSize = 'cover';
-      document.body.style.backgroundAttachment = 'fixed';
+    if (theme === 'dark') {
+      document.documentElement.classList.add('dark');
     } else {
-      document.body.style.backgroundImage = '';
+      document.documentElement.classList.remove('dark');
     }
-  }, [config.customBgUrl]);
+    localStorage.setItem('bsf_theme_v1', theme);
+  }, [theme]);
 
-  const setUser = (nextUser: User | null) => {
-    setUserState(nextUser);
+  const signOut = async () => {
+    await authService.signOut();
+    setAuthProfile(null);
   };
-
-  const setConfig = (nextConfig: AppConfig) => {
-    dataService.saveConfig(nextConfig);
-    setConfigState(nextConfig);
-  };
-
-  const refreshConfig = () => {
-    setConfigState(dataService.getConfig());
-  };
-
-  const refreshStages = () => {
-    setStages(dataService.getStages());
-  };
-
-  const toggleTheme = () => {
-    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
-  };
-
-  const setLang = (nextLang: Language) => {
-    setLangState(nextLang);
-  };
-
-  const setPreviewUnlockAll = (val: boolean) => {
-    setPreviewUnlockAllState(val);
-    dataService.setPreviewUnlockAll(val);
-  };
-
-  const refreshMessages = () => {
-    setMessages(dataService.getMessages());
-  };
-
-  const logout = () => {
-    dataService.logout();
-    setUserState(null);
-  };
-
-  const t = getT(lang);
 
   return (
     <AppContext.Provider
       value={{
-        user,
-        setUser,
-        config,
-        setConfig,
-        refreshConfig,
-        stages,
-        refreshStages,
-        theme,
-        toggleTheme,
         lang,
-        setLang,
-        t,
-        previewUnlockAll,
-        setPreviewUnlockAll,
-        onboardingOpen,
-        setOnboardingOpen,
-        tasksModalOpen,
-        setTasksModalOpen,
-        messageModalOpen,
-        setMessageModalOpen,
-        finaleModalOpen,
-        setFinaleModalOpen,
-        teamChatModalOpen,
-        setTeamChatModalOpen,
-        messages,
-        refreshMessages,
-        logout,
+        setLang: setLangState,
+        theme,
+        toggleTheme: () => setTheme((p) => (p === 'light' ? 'dark' : 'light')),
+        authProfile,
+        authLoading,
+        refreshAuth,
+        signOut,
       }}
     >
       {children}

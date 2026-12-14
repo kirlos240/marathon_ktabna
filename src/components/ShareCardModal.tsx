@@ -37,10 +37,12 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   verseText,
   reference,
 }) => {
-  const { config, lang, t } = useApp();
+  const { lang } = useApp();
   const [downloading, setDownloading] = useState(false);
-  const logoSrc = config.customLogoUrl || '/logo.png';
+  const logoSrc = '/logo.png';
   const meetingLogoSrc = '/meeting-logo.jpg';
+  const appName = lang === 'ar' ? 'عيلة درس الكتاب' : 'Bible Study Family';
+  const appFamily = lang === 'ar' ? 'عيلة درس الكتاب' : 'Bible Study Family';
 
   if (!isOpen) return null;
 
@@ -121,11 +123,11 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
       drawCircularLogo(ctx, bibleImg, 445, 205, 82, 74);
       drawCircularLogo(ctx, meetingImg, 635, 205, 82, 74);
 
-      // Header Label (without stage number)
+      // Header Label
       ctx.fillStyle = '#5C162E';
       ctx.font = 'bold 34px Cairo, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(t.appName, 540, 345);
+      ctx.fillText(appName, 540, 345);
 
       // Divider
       ctx.strokeStyle = '#D4AF37';
@@ -158,7 +160,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
       // Footer attribution
       ctx.fillStyle = '#7C6055';
       ctx.font = '600 24px Cairo, sans-serif';
-      ctx.fillText(t.appFamily, 540, 945);
+      ctx.fillText(appFamily, 540, 945);
 
       const url = canvas.toDataURL('image/png');
       const link = document.createElement('a');
@@ -177,14 +179,14 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <Share2 className="w-5 h-5 text-[#5C162E] dark:text-[#FAE084] shrink-0" />
             <h3 className="text-base sm:text-lg font-black text-[#5C162E] dark:text-[#FAE084] truncate">
-              {t.shareCardTitle}
+              {lang === 'ar' ? 'مشاركة الآية' : 'Share Verse'}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="skeuo-btn skeuo-btn-parchment w-8 h-8 rounded-full p-0 shrink-0"
-            aria-label={t.close}
+            aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
           >
             <X className="w-4 h-4" />
           </button>
@@ -197,7 +199,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
               <div className="w-16 h-16 rounded-full skeuo-brass p-0.5">
                 <img
                   src={logoSrc}
-                  alt={t.appFamily}
+                  alt={appFamily}
                   className="w-full h-full rounded-full object-cover bg-white"
                 />
               </div>
@@ -211,7 +213,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
             </div>
 
             <div className="text-xs font-black uppercase tracking-wider text-[#5C162E] dark:text-[#FAE084]">
-              {t.appName}
+              {appName}
             </div>
 
             <p className="font-scripture text-xl sm:text-2xl font-bold leading-relaxed text-[#2D1B15] dark:text-[#F5EBD9]">
@@ -223,7 +225,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
             </div>
 
             <div className="text-[11px] font-semibold text-[#7C6055] dark:text-[#D7C3AE] pt-1">
-              {t.appFamily}
+              {appFamily}
             </div>
           </div>
         </div>
@@ -234,7 +236,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
             onClick={onClose}
             className="skeuo-btn skeuo-btn-parchment px-4 py-2.5 text-xs"
           >
-            {t.close}
+            {lang === 'ar' ? 'إغلاق' : 'Close'}
           </button>
           <button
             type="button"
@@ -243,7 +245,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
             className="skeuo-btn skeuo-btn-gold px-5 py-2.5 text-xs sm:text-sm"
           >
             <Download className="w-4 h-4" />
-            <span>{t.downloadPng}</span>
+            <span>{lang === 'ar' ? 'تحميل PNG' : 'Download PNG'}</span>
           </button>
         </div>
       </div>
