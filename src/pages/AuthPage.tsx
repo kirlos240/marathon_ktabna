@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { authService } from '../services/authService';
 import { dataService } from '../services/dataService';
 
 export const AuthPage: React.FC = () => {
@@ -56,12 +57,27 @@ export const AuthPage: React.FC = () => {
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    if (!email.trim() || password.trim().length < 6) {
+      setErrorMsg(
+        lang === 'ar'
+          ? 'برجاء إدخال البريد الإلكتروني وكلمة مرور لا تقل عن 6 أحرف.'
+          : 'Please enter a valid Email and Password (min 6 chars).'
+      );
+      return;
+    }
+
+    const authRes = await authService.signUpWithEmail(email, password, name);
+    if (authRes.error) {
+      setErrorMsg(authRes.error);
+      return;
+    }
+
     const res = await dataService.signUp({ name, whatsapp, email, password, teamId });
     if (res.error === 'INVALID_FIELDS') {
       setErrorMsg(
         lang === 'ar'
-          ? 'برجاء إدخال الاسم والواتساب وكلمة مرور لا تقل عن 4 أحرف.'
-          : 'Please enter Name, WhatsApp, and Password (min 4 chars).'
+          ? 'برجاء إدخال الاسم والواتساب وكلمة مرور لا تقل عن 6 أحرف.'
+          : 'Please enter Name, WhatsApp, and Password (min 6 chars).'
       );
       return;
     }
@@ -249,9 +265,11 @@ export const AuthPage: React.FC = () => {
                     <Mail className="w-4 h-4 text-[#7C6055]" />
                     <input
                       type="email"
+                      required
                       dir="ltr"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@example.com"
                       className="w-full bg-transparent px-2.5 py-2.5 text-sm outline-none"
                     />
                   </div>
@@ -264,7 +282,7 @@ export const AuthPage: React.FC = () => {
                     <input
                       type="password"
                       required
-                      minLength={4}
+                      minLength={6}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className="w-full bg-transparent px-2.5 py-2.5 text-sm outline-none"

@@ -33,6 +33,18 @@ export const authService = {
     };
   },
 
+  async signUpWithEmail(
+    email: string,
+    password: string,
+    fullName: string
+  ): Promise<AuthResult> {
+    return this.signUpAdminWithEmail(email, password, fullName);
+  },
+
+  async signInWithEmail(email: string, password: string): Promise<AuthResult> {
+    return this.signInAdminWithEmail(email, password);
+  },
+
   async signUpAdminWithEmail(
     email: string,
     password: string,
