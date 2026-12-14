@@ -1,10 +1,12 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Coins, HelpCircle, LogOut, Moon, Shield, Sparkles, Sun } from 'lucide-react';
+import { Coins, Eye, HelpCircle, LogOut, Moon, Shield, Sparkles, Sun } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { useSeason } from '../contexts/SeasonContext';
 
 export const TopHeader: React.FC = () => {
   const { user, config, theme, toggleTheme, lang, setLang, t, setOnboardingOpen, logout } = useApp();
+  const { eyeComfort, setEyeComfort } = useSeason();
   const navigate = useNavigate();
 
   const logoSrc = config.customLogoUrl || '/logo.png';
@@ -61,6 +63,18 @@ export const TopHeader: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              <button
+                type="button"
+                onClick={() => setEyeComfort(!eyeComfort)}
+                className={`skeuo-btn w-7 h-7 sm:w-8 sm:h-8 rounded-xl p-0 ${
+                  eyeComfort ? 'skeuo-btn-gold' : 'skeuo-btn-parchment'
+                }`}
+                title={lang === 'ar' ? 'وضع القراءة المريحة' : 'Eye Comfort Mode'}
+                aria-label="Eye Comfort Mode"
+              >
+                <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#5C162E] dark:text-[#F3DA84]" />
+              </button>
 
               <button
                 type="button"

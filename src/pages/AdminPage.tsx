@@ -30,6 +30,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { SeasonalTheme, useSeason } from '../contexts/SeasonContext';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
 import { dataService } from '../services/dataService';
 import {
@@ -73,6 +74,8 @@ const DEFAULT_SUB_PERMS: AdminPermissions = {
 export const AdminPage: React.FC = () => {
   const { config, setConfig, refreshConfig, stages, refreshStages, lang, t, messages, refreshMessages } =
     useApp();
+  const { settings: seasonSettings, updateSettings: updateSeasonSettings, uploadSeasonalBg } =
+    useSeason();
 
   const [session, setSession] = useState<AdminSession | null>(() => {
     try {
@@ -869,6 +872,101 @@ export const AdminPage: React.FC = () => {
                         Clear
                       </button>
                     </div>
+                  </div>
+                </div>
+
+                {/* Seasonal Theme & Atmosphere Manager */}
+                <div className="skeuo-inset rounded-2xl p-3.5 space-y-3 text-xs border-t border-[#C9B596]/50">
+                  <div className="font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-[#D4AF37]" />
+                    <span>
+                      {lang === 'ar'
+                        ? 'إدارة الأجواء والمواسم الكنسية'
+                        : 'Seasonal Theme & Atmosphere Manager'}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: 'christmas', labelAr: '🎄 عيد الميلاد (ثلج)', labelEn: '🎄 Christmas (Snow)' },
+                        { id: 'holy_week', labelAr: '🕯️ أسبوع الآلام', labelEn: '🕯️ Holy Week' },
+                        { id: 'easter', labelAr: '☀️ عيد القيامة', labelEn: '☀️ Easter' },
+                        { id: 'regular', labelAr: '📖 الأيام العادية', labelEn: '📖 Regular' },
+                        { id: 'custom', labelAr: '🖼️ مناسبة خاصة', labelEn: '🖼️ Custom' },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          void updateSeasonSettings({ activeSeason: item.id as SeasonalTheme });
+                          showToast(lang === 'ar' ? 'تم تغيير الموسم النشط' : 'Season updated');
+                        }}
+                        className={`skeuo-btn px-2.5 py-1.5 text-[11px] ${
+                          seasonSettings.activeSeason === item.id
+                            ? 'skeuo-btn-maroon text-white'
+                            : 'skeuo-btn-parchment'
+                        }`}
+                      >
+                        {lang === 'ar' ? item.labelAr : item.labelEn}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between font-bold">
+                      <span>{lang === 'ar' ? 'تباين الخلفية:' : 'Overlay Opacity:'}</span>
+                      <span>{Math.round(seasonSettings.overlayOpacity * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={0.85}
+                      step={0.05}
+                      value={seasonSettings.overlayOpacity}
+                      onChange={(e) =>
+                        void updateSeasonSettings({ overlayOpacity: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5C162E]"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="skeuo-btn skeuo-btn-gold px-3 py-1.5 text-[11px] cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {lang === 'ar' ? 'رفع خلفية موسمية' : 'Upload Seasonal BG'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const url = await uploadSeasonalBg(file);
+                          if (url) {
+                            await updateSeasonSettings({
+                              activeSeason: 'custom',
+                              customBgUrl: url,
+                            });
+                            showToast(
+                              lang === 'ar' ? 'تم رفع الخلفية الموسمية' : 'Seasonal BG uploaded'
+                            );
+                          }
+                        }}
+                      />
+                    </label>
+                    {seasonSettings.customBgUrl && (
+                      <button
+                        type="button"
+                        onClick={() => void updateSeasonSettings({ customBgUrl: '' })}
+                        className="skeuo-btn skeuo-btn-parchment px-2.5 py-1.5 text-[11px]"
+                      >
+                        {lang === 'ar' ? 'إزالة الخلفية' : 'Clear BG'}
+                      </button>
+                    )}
                   </div>
                 </div>
               </section>
