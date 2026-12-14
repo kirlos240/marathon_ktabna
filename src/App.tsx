@@ -12,8 +12,12 @@ import { AppProvider, useApp } from './contexts/AppContext';
 import { SeasonProvider } from './contexts/SeasonContext';
 import { AdminPage } from './pages/AdminPage';
 import { AuthPage } from './pages/AuthPage';
+import { BiblePage } from './pages/BiblePage';
+import { DevotionPage } from './pages/DevotionPage';
 import { LandingPage } from './pages/LandingPage';
 import { LeaderboardPage } from './pages/LeaderboardPage';
+import { LessonsPage } from './pages/LessonsPage';
+import { LibraryPage } from './pages/LibraryPage';
 import { MapPage } from './pages/MapPage';
 import { StagePlayPage } from './pages/StagePlayPage';
 import { StatusPage } from './pages/StatusPage';
@@ -60,6 +64,10 @@ export function App() {
             <Routes>
               <Route path="/" element={<LandingPage />} />
               <Route path="/auth" element={<AuthPage />} />
+              <Route path="/devotion" element={<DevotionPage />} />
+              <Route path="/bible" element={<BiblePage />} />
+              <Route path="/lessons" element={<LessonsPage />} />
+              <Route path="/library" element={<LibraryPage />} />
               <Route
                 path="/map"
                 element={
