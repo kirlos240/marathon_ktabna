@@ -1,432 +1,256 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  BarChart3,
+  BookOpen,
+  CalendarCheck,
+  Gamepad2,
+  Lock,
+  Plus,
+  Settings,
+  Shield,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { AdminTafsirPanel } from '../components/AdminTafsirPanel';
-import { Lock, Plus, Shield, Sparkles, Trash2, Upload, Users } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { SeasonalTheme, useSeason } from '../contexts/SeasonContext';
 import { supabase } from '../lib/supabaseClient';
 import { AppRole } from '../services/authService';
-import {
-  AttendanceRecord,
-  AttendanceSession,
-  attendanceService,
-  FollowUpTask,
-} from '../services/attendanceService';
-import { AdminNoteItem, AdminTaskItem, eventsService } from '../services/eventsService';
+import { phase5Service, RedemptionRequest, RewardItem } from '../services/phase5Service';
 
-interface MemberRow {
-  id: string;
-  fullName: string;
-  email: string;
-  role: AppRole;
-}
-
-interface TeamRow {
-  id: string;
-  nameAr: string;
-  nameEn: string;
-}
+type AdminTab = 'overview' | 'members' | 'content' | 'attendance' | 'interactive' | 'settings';
 
 export const AdminPage: React.FC = () => {
-  const { lang, authProfile, authLoading } = useApp();
-  const { settings: seasonSettings, updateSettings: updateSeasonSettings, uploadSeasonalBg } =
-    useSeason();
+  const { lang, authProfile } = useApp();
+  const isAr = lang === 'ar';
+  const {
+    settings,
+    updateSettings,
+    uploadSeasonalBg,
+  } = useSeason();
+  const activeSeason = settings.activeSeason;
+  const overlayOpacity = settings.overlayOpacity;
 
-  const [members, setMembers] = useState<MemberRow[]>([]);
-  const [teams, setTeams] = useState<TeamRow[]>([]);
-  const [newTeamName, setNewTeamName] = useState('');
-  const [toast, setToast] = useState<string | null>(null);
-  const [adminTab, setAdminTab] = useState<'overview' | 'spiritual' | 'games' | 'operations'>(
-    'overview'
-  );
+  const [tab, setTab] = useState<AdminTab>('overview');
+  const [statusMsg, setStatusMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
-  // Phase 2 Admin Controls
+  // Overview
+  const [stats, setStats] = useState({ membersCount: 0, teamsCount: 0, eventsCount: 0, pendingRedemptions: 0, booksCount: 0 });
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+
+  // Members & Teams & Points
+  const [members, setMembers] = useState<any[]>([]);
+  const [teams, setTeams] = useState<any[]>([]);
+  const [newTeamNameAr, setNewTeamNameAr] = useState('');
+  const [newTeamNameEn, setNewTeamNameEn] = useState('');
+  const [ptsUserId, setPtsUserId] = useState('');
+  const [ptsWallet, setPtsWallet] = useState<'game_points' | 'spiritual_points'>('game_points');
+  const [ptsAmount, setPtsAmount] = useState(10);
+  const [ptsReason, setPtsReason] = useState('');
+
+  // Content (Devotionals, Lessons)
   const [devTitleAr, setDevTitleAr] = useState('');
   const [devVerseRef, setDevVerseRef] = useState('');
-  const [devVerseText, setDevVerseText] = useState('');
-  const [devContentAr, setDevContentAr] = useState('');
-  const [charNameAr, setCharNameAr] = useState('');
-  const [charStoryAr, setCharStoryAr] = useState('');
-  const [charactersList, setCharactersList] = useState<
-    Array<{ id: string; nameAr: string; isWeek: boolean }>
-  >([]);
+  const [devBodyAr, setDevBodyAr] = useState('');
   const [lessonTitleAr, setLessonTitleAr] = useState('');
-  const [lessonContentAr, setLessonContentAr] = useState('');
-  const [lessonsList, setLessonsList] = useState<Array<{ id: string; titleAr: string }>>([]);
+  const [lessonRef, setLessonRef] = useState('');
 
-  // Phase 3 Admin Controls
-  const [adjMemberId, setAdjMemberId] = useState('');
-  const [adjWallet, setAdjWallet] = useState<'game' | 'spiritual'>('game');
-  const [adjAmount, setAdjAmount] = useState(20);
-  const [adjReason, setAdjReason] = useState('');
-  const [cardsList, setCardsList] = useState<Array<{ id: string; titleAr: string }>>([]);
-  const [newCardTitle, setNewCardTitle] = useState('');
-  const [newCardContent, setNewCardContent] = useState('');
+  // Attendance & Events
+  const [sessionTitle, setSessionTitle] = useState('');
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [eventTitle, setEventTitle] = useState('');
+  const [eventDate, setEventDate] = useState('');
+  const [eventsList, setEventsList] = useState<any[]>([]);
 
-  // Phase 4 Admin Controls
-  const [eventsList, setEventsList] = useState<Array<{ id: string; titleAr: string }>>([]);
-  const [newEventTitle, setNewEventTitle] = useState('');
-  const [newEventLoc, setNewEventLoc] = useState('');
+  // Interactive (Seasons, Rewards, Redemptions)
+  const [seasonTitleAr, setSeasonTitleAr] = useState('');
+  const [seasonTitleEn, setSeasonTitleEn] = useState('');
+  const [rewards, setRewards] = useState<RewardItem[]>([]);
+  const [rewardTitleAr, setRewardTitleAr] = useState('');
+  const [rewardCost, setRewardCost] = useState(50);
+  const [redemptions, setRedemptions] = useState<RedemptionRequest[]>([]);
 
-  // Phase 4 Admin Operations State
-  const [sessions, setSessions] = useState<AttendanceSession[]>([]);
-  const [activeSessionId, setActiveSessionId] = useState('');
-  const [records, setRecords] = useState<AttendanceRecord[]>([]);
-  const [newSessionTitle, setNewSessionTitle] = useState('');
-  const [followUps, setFollowUps] = useState<FollowUpTask[]>([]);
-  const [adminTasks, setAdminTasks] = useState<AdminTaskItem[]>([]);
-  const [newTaskTitle, setNewTaskTitle] = useState('');
-  const [adminNotes, setAdminNotes] = useState<AdminNoteItem[]>([]);
-  const [newNoteText, setNewNoteText] = useState('');
+  // Settings
+  const [siteNameAr, setSiteNameAr] = useState('عيلة درس الكتاب');
+  const [siteNameEn, setSiteNameEn] = useState('Bible Study Family');
+  const [bannerTextAr, setBannerTextAr] = useState('');
+  const [bannerEnabled, setBannerEnabled] = useState(false);
+  const [enableGames, setEnableGames] = useState(true);
+  const [enableChat, setEnableChat] = useState(true);
+  const [enableMarathon, setEnableMarathon] = useState(true);
+  const [enableRewards, setEnableRewards] = useState(true);
 
   const isAdmin = authProfile?.role === 'admin' || authProfile?.role === 'super_admin';
-  const isSuperAdmin = authProfile?.role === 'super_admin';
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2400);
+  const notify = (msg: string, isErr = false) => {
+    if (isErr) {
+      setErrorMsg(msg);
+      setStatusMsg('');
+    } else {
+      setStatusMsg(msg);
+      setErrorMsg('');
+    }
   };
 
-  const loadAdminData = async () => {
+  const loadAll = async () => {
     if (!supabase || !isAdmin) return;
-    const [profRes, roleRes, teamRes] = await Promise.all([
-      supabase.from('profiles').select('id, full_name, email').order('created_at', { ascending: false }),
-      supabase.from('user_roles').select('user_id, role'),
-      supabase.from('teams').select('id, name_ar, name_en').order('created_at', { ascending: false }),
-    ]);
-
-    const roleMap = new Map<string, AppRole>();
-    for (const r of roleRes.data || []) {
-      roleMap.set(String(r.user_id), r.role as AppRole);
+    try {
+      const [an, logs, profs, tms, sess, evs, rws, rds, stg] = await Promise.all([
+        phase5Service.getAdminAnalytics(),
+        supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(15),
+        supabase.from('profiles').select('*, user_roles(role)').order('created_at', { ascending: false }).limit(50),
+        supabase.from('teams').select('*').order('name_ar'),
+        supabase.from('attendance_sessions').select('*').order('session_date', { ascending: false }).limit(15),
+        supabase.from('events').select('*').order('event_date', { ascending: false }).limit(15),
+        phase5Service.getRewards(false),
+        phase5Service.getRedemptionRequests(),
+        supabase.from('app_settings').select('*').eq('id', 'default').maybeSingle(),
+      ]);
+      setStats(an);
+      setAuditLogs(logs.data || []);
+      setMembers(profs.data || []);
+      setTeams(tms.data || []);
+      setSessions(sess.data || []);
+      setEventsList(evs.data || []);
+      setRewards(rws);
+      setRedemptions(rds);
+      if (stg.data) {
+        setSiteNameAr(stg.data.site_name_ar || 'عيلة درس الكتاب');
+        setSiteNameEn(stg.data.site_name_en || 'Bible Study Family');
+        setBannerTextAr(stg.data.banner_text_ar || '');
+        setBannerEnabled(Boolean(stg.data.banner_enabled));
+        setEnableGames(stg.data.enable_games ?? true);
+        setEnableChat(stg.data.enable_chat ?? true);
+        setEnableMarathon(stg.data.enable_marathon ?? true);
+        setEnableRewards(stg.data.enable_rewards ?? true);
+      }
+    } catch (e: any) {
+      notify(e?.message || 'Load error', true);
     }
-
-    setMembers(
-      (profRes.data || []).map((p) => ({
-        id: String(p.id),
-        fullName: String(p.full_name || ''),
-        email: String(p.email || ''),
-        role: roleMap.get(String(p.id)) || 'member',
-      }))
-    );
-
-    setTeams(
-      (teamRes.data || []).map((t) => ({
-        id: String(t.id),
-        nameAr: String(t.name_ar),
-        nameEn: String(t.name_en),
-      }))
-    );
-
-    const [sessList, fuList, taskList, noteList, chRes, lsRes, cdRes, evRes] = await Promise.all([
-      attendanceService.getSessions(),
-      attendanceService.getFollowUps(),
-      eventsService.getAdminTasks(),
-      eventsService.getAdminNotes(),
-      supabase.from('bible_characters').select('id, name_ar, is_character_of_week'),
-      supabase.from('lessons').select('id, title_ar').order('created_at', { ascending: false }),
-      supabase.from('positive_cards').select('id, title_ar').order('created_at', { ascending: false }),
-      supabase.from('events').select('id, title_ar').order('event_date', { ascending: true }),
-    ]);
-    setCharactersList(
-      (chRes.data || []).map((c) => ({
-        id: String(c.id),
-        nameAr: String(c.name_ar),
-        isWeek: Boolean(c.is_character_of_week),
-      }))
-    );
-    setLessonsList(
-      (lsRes.data || []).map((l) => ({ id: String(l.id), titleAr: String(l.title_ar) }))
-    );
-    setCardsList((cdRes.data || []).map((c) => ({ id: String(c.id), titleAr: String(c.title_ar) })));
-    setEventsList((evRes.data || []).map((e) => ({ id: String(e.id), titleAr: String(e.title_ar) })));
-    setSessions(sessList);
-    if (!activeSessionId && sessList[0]?.id) {
-      setActiveSessionId(sessList[0].id);
-      setRecords(await attendanceService.getRecords(sessList[0].id));
-    } else if (activeSessionId) {
-      setRecords(await attendanceService.getRecords(activeSessionId));
-    }
-    setFollowUps(fuList);
-    setAdminTasks(taskList);
-    setAdminNotes(noteList);
   };
 
   useEffect(() => {
-    if (isAdmin) {
-      void loadAdminData();
-    }
+    void loadAll();
   }, [isAdmin]);
 
-  if (authLoading) {
+  if (!authProfile) {
     return (
-      <main className="mx-auto max-w-md px-4 py-12 text-center text-sm font-bold">
-        {lang === 'ar' ? 'جاري التحقق من الصلاحيات...' : 'Checking permissions...'}
+      <main className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
+        <Lock className="w-12 h-12 mx-auto text-[#5C162E] dark:text-[#D4AF37]" />
+        <h1 className="text-xl font-bold">{isAr ? 'يرجى تسجيل الدخول أولاً' : 'Please Sign In First'}</h1>
+        <Link to="/auth" className="inline-block px-5 py-2.5 rounded-xl bg-[#5C162E] text-white text-sm font-bold">
+          {isAr ? 'تسجيل الدخول' : 'Sign In'}
+        </Link>
       </main>
     );
   }
 
-  if (!authProfile || !isAdmin) {
+  if (!isAdmin) {
     return (
-      <main className="mx-auto max-w-md px-4 py-12">
-        <div className="skeuo-parchment skeuo-stitched rounded-[2rem] p-7 text-center space-y-4">
-          <div className="w-16 h-16 rounded-full skeuo-maroon-panel flex items-center justify-center mx-auto">
-            <Lock className="w-7 h-7 text-[#FAE084]" />
-          </div>
-          <h1 className="text-xl font-black text-[#5C162E] dark:text-[#FAE084]">
-            {lang === 'ar' ? 'مساحة الإدارة المحمية' : 'Protected Admin Workspace'}
-          </h1>
-          <p className="text-xs text-[#4A3525] dark:text-[#D7C3AE]">
-            {authProfile
-              ? lang === 'ar'
-                ? `أنت مسجل حالياً بدور (${authProfile.role}). يلزم دور admin أو super_admin للدخول.`
-                : `Signed in as (${authProfile.role}). Admin or Super Admin role required.`
-              : lang === 'ar'
-                ? 'سجّل الدخول بحساب Admin أو Super Admin عبر Supabase Auth.'
-                : 'Sign in with an Admin or Super Admin account.'}
-          </p>
-          {!authProfile && (
-            <Link to="/auth" className="skeuo-btn skeuo-btn-maroon px-6 py-2.5 text-xs">
-              {lang === 'ar' ? 'الذهاب لتسجيل الدخول' : 'Go to Sign In'}
-            </Link>
-          )}
-        </div>
+      <main className="max-w-xl mx-auto px-4 py-16 text-center space-y-3">
+        <Shield className="w-12 h-12 mx-auto text-rose-500" />
+        <h1 className="text-xl font-bold">{isAr ? 'هذه الصفحة للإدارة فقط' : 'Admin Access Only'}</h1>
       </main>
     );
   }
+
+  const tabs: { id: AdminTab; ar: string; en: string; icon: React.FC<any> }[] = [
+    { id: 'overview', ar: 'نظرة عامة', en: 'Overview', icon: BarChart3 },
+    { id: 'members', ar: 'الأعضاء والفرق', en: 'Members & Teams', icon: Users },
+    { id: 'content', ar: 'المحتوى والتفاسير', en: 'Content & Tafsir', icon: BookOpen },
+    { id: 'attendance', ar: 'الحضور والفعاليات', en: 'Attendance & Events', icon: CalendarCheck },
+    { id: 'interactive', ar: 'الألعاب والمكافآت', en: 'Games & Rewards', icon: Gamepad2 },
+    { id: 'settings', ar: 'إعدادات المنصة', en: 'Site Settings', icon: Settings },
+  ];
 
   return (
-    <main className="mx-auto max-w-6xl px-3 sm:px-4 py-6 space-y-6">
-      <section className="skeuo-maroon-panel skeuo-stitched rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl skeuo-brass flex items-center justify-center">
-            <Shield className="w-6 h-6 text-[#2C1A0E]" />
-          </div>
-          <div>
-            <h1 className="text-xl font-black text-[#FAE084]">
-              {lang === 'ar' ? 'لوحة إدارة عيلة درس الكتاب' : 'Bible Study Family Admin'}
-            </h1>
-            <p className="text-xs text-[#E8DCC8]">
-              {authProfile.fullName} • {authProfile.role}
-            </p>
-          </div>
+    <main className="max-w-7xl mx-auto px-4 py-6 space-y-6 pb-24">
+      <div className="rounded-2xl p-5 bg-gradient-to-r from-[#5C162E] to-[#3B0C1C] text-white shadow-lg flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-black">{isAr ? 'مركز التحكم الشامل للإدارة' : 'Admin Control Center'}</h1>
+          <p className="text-xs text-white/80">{isAr ? 'تحكم كامل في الأعضاء، المحتوى، التفاسير، الحضور، المكافآت، والمظهر' : 'Full control over members, content, tafsir, attendance, rewards & settings'}</p>
         </div>
-      </section>
+        <span className="px-3 py-1 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] text-[#FAE084] text-xs font-bold">
+          {authProfile.role.toUpperCase()}
+        </span>
+      </div>
 
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 skeuo-brass px-5 py-2.5 rounded-2xl text-xs font-black shadow-2xl">
-          {toast}
+      {statusMsg && <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold">{statusMsg}</div>}
+      {errorMsg && <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold">{errorMsg}</div>}
+
+      <div className="flex flex-wrap gap-2">
+        {tabs.map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
+                active ? 'bg-[#5C162E] text-white shadow' : 'bg-white/80 dark:bg-white/5 text-[#4A3525] dark:text-[#FAF6F0] border border-[#D4AF37]/25'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{isAr ? t.ar : t.en}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {tab === 'overview' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+            {[
+              { label: isAr ? 'الأعضاء' : 'Members', val: stats.membersCount },
+              { label: isAr ? 'الفرق' : 'Teams', val: stats.teamsCount },
+              { label: isAr ? 'الفعاليات' : 'Events', val: stats.eventsCount },
+              { label: isAr ? 'طلبات الاستبدال' : 'Pending Rewards', val: stats.pendingRedemptions },
+              { label: isAr ? 'أسفار الكتاب' : 'Bible Books', val: stats.booksCount },
+            ].map((c) => (
+              <div key={c.label} className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-4 text-center">
+                <p className="text-2xl font-black text-[#5C162E] dark:text-[#D4AF37]">{c.val}</p>
+                <p className="text-xs font-bold text-[#4A3525]/70 dark:text-[#FAF6F0]/70">{c.label}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3">
+            <h2 className="font-bold text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'سجل التدقيق الأخير' : 'Recent Audit Logs'}</h2>
+            <div className="divide-y divide-[#D4AF37]/15 text-xs">
+              {auditLogs.map((l) => (
+                <div key={l.id} className="py-2 flex items-center justify-between">
+                  <span className="font-bold">{l.action}</span>
+                  <span className="text-[#4A3525]/60 dark:text-[#FAF6F0]/60">{new Date(l.created_at).toLocaleString()}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Admin Workspace Tabs */}
-      <div className="skeuo-inset rounded-2xl p-1.5 flex overflow-x-auto no-scrollbar gap-1.5 text-xs font-black">
-        {(
-          [
-            { id: 'overview', labelAr: 'المواسم والفرق والأعضاء', labelEn: 'Seasons, Teams & Roles' },
-            { id: 'spiritual', labelAr: 'التأملات والشخصيات والدروس', labelEn: 'Devotions, Characters & Lessons' },
-            { id: 'games', labelAr: 'الألعاب والبطاقات والنقاط', labelEn: 'Games, Cards & Points' },
-            { id: 'operations', labelAr: 'الحضور والفعاليات والمهام', labelEn: 'Attendance, Events & Tasks' },
-          ] as const
-        ).map((tb) => (
-          <button
-            key={tb.id}
-            type="button"
-            onClick={() => setAdminTab(tb.id)}
-            className={`shrink-0 sm:flex-1 py-2.5 px-3 rounded-xl cursor-pointer ${adminTab === tb.id ? 'skeuo-btn-maroon text-white' : ''
-              }`}
-          >
-            {lang === 'ar' ? tb.labelAr : tb.labelEn}
-          </button>
-        ))}
-      </div>
-
-      {adminTab === 'overview' && (
-        <>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Seasonal Theme & Atmosphere Manager */}
-            <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4 text-xs">
-              <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-[#D4AF37]" />
-                <span>
-                  {lang === 'ar'
-                    ? 'إدارة الأجواء والمواسم الكنسية'
-                    : 'Seasonal Theme & Atmosphere Manager'}
-                </span>
-              </h2>
-
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    { id: 'christmas', labelAr: '🎄 عيد الميلاد (ثلج)', labelEn: '🎄 Christmas (Snow)' },
-                    { id: 'holy_week', labelAr: '🕯️ أسبوع الآلام', labelEn: '🕯️ Holy Week' },
-                    { id: 'easter', labelAr: '☀️ عيد القيامة', labelEn: '☀️ Easter' },
-                    { id: 'regular', labelAr: '📖 الأيام العادية', labelEn: '📖 Regular' },
-                    { id: 'custom', labelAr: '🖼️ مناسبة خاصة', labelEn: '🖼️ Custom' },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    disabled={!isSuperAdmin}
-                    onClick={() => {
-                      void updateSeasonSettings({ activeSeason: item.id as SeasonalTheme });
-                      showToast(lang === 'ar' ? 'تم تحديث الموسم' : 'Season updated');
-                    }}
-                    className={`skeuo-btn px-3 py-1.5 text-[11px] ${seasonSettings.activeSeason === item.id
-                      ? 'skeuo-btn-maroon text-white'
-                      : 'skeuo-btn-parchment'
-                      }`}
-                  >
-                    {lang === 'ar' ? item.labelAr : item.labelEn}
-                  </button>
-                ))}
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between font-bold">
-                  <span>{lang === 'ar' ? 'تباين الخلفية:' : 'Overlay Opacity:'}</span>
-                  <span>{Math.round(seasonSettings.overlayOpacity * 100)}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={0.85}
-                  step={0.05}
-                  disabled={!isSuperAdmin}
-                  value={seasonSettings.overlayOpacity}
-                  onChange={(e) =>
-                    void updateSeasonSettings({ overlayOpacity: Number(e.target.value) })
-                  }
-                  className="w-full accent-[#5C162E]"
-                />
-              </div>
-
-              {isSuperAdmin && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="skeuo-btn skeuo-btn-gold px-3.5 py-2 cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>{lang === 'ar' ? 'رفع خلفية موسمية' : 'Upload Seasonal BG'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const url = await uploadSeasonalBg(file);
-                        if (url) {
-                          await updateSeasonSettings({ activeSeason: 'custom', customBgUrl: url });
-                          showToast(lang === 'ar' ? 'تم رفع الخلفية الموسمية' : 'Background uploaded');
-                        }
-                      }}
-                    />
-                  </label>
-                  {seasonSettings.customBgUrl && (
-                    <button
-                      type="button"
-                      onClick={() => void updateSeasonSettings({ customBgUrl: '' })}
-                      className="skeuo-btn skeuo-btn-parchment px-3 py-2"
-                    >
-                      {lang === 'ar' ? 'إزالة الخلفية' : 'Clear BG'}
-                    </button>
-                  )}
-                </div>
-              )}
-            </section>
-
-            {/* Teams Manager */}
-            <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4 text-xs">
-              <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-2">
-                <Users className="w-5 h-5" />
-                <span>{lang === 'ar' ? 'إدارة الفرق' : 'Teams Management'}</span>
-              </h2>
-
-              {isSuperAdmin && (
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!newTeamName.trim() || !supabase) return;
-                    await supabase.from('teams').insert({
-                      id: `team-${Date.now()}`,
-                      name_ar: newTeamName.trim(),
-                      name_en: newTeamName.trim(),
-                    });
-                    setNewTeamName('');
-                    await loadAdminData();
-                    showToast(lang === 'ar' ? 'تم إنشاء الفريق' : 'Team created');
-                  }}
-                  className="flex gap-2"
-                >
-                  <input
-                    type="text"
-                    required
-                    value={newTeamName}
-                    onChange={(e) => setNewTeamName(e.target.value)}
-                    placeholder={lang === 'ar' ? 'اسم الفريق الجديد...' : 'New team name...'}
-                    className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none font-bold"
-                  />
-                  <button type="submit" className="skeuo-btn skeuo-btn-maroon px-4 py-2">
-                    <Plus className="w-3.5 h-3.5 text-[#FAE084]" />
-                    <span>{lang === 'ar' ? 'إضافة' : 'Add'}</span>
-                  </button>
-                </form>
-              )}
-
-              <div className="space-y-2 max-h-52 overflow-y-auto">
-                {teams.map((tm) => (
-                  <div key={tm.id} className="skeuo-inset rounded-xl p-2.5 flex items-center justify-between">
-                    <span className="font-black">{lang === 'ar' ? tm.nameAr : tm.nameEn}</span>
-                    {isSuperAdmin && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (!supabase) return;
-                          await supabase.from('teams').delete().eq('id', tm.id);
-                          await loadAdminData();
-                        }}
-                        className="text-rose-600 hover:opacity-80"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
-          </div>
-
-          {/* Members & Roles */}
-          <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4 text-xs">
-            <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
-              {lang === 'ar' ? `الأعضاء والأدوار (${members.length})` : `Members & Roles (${members.length})`}
-            </h2>
-
+      {tab === 'members' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-4">
+            <h2 className="font-bold text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إدارة الأعضاء والصلاحيات' : 'Members & Roles'}</h2>
             <div className="space-y-2 max-h-96 overflow-y-auto">
               {members.map((m) => (
-                <div
-                  key={m.id}
-                  className="skeuo-inset rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2"
-                >
+                <div key={m.id} className="p-3 rounded-xl bg-[#FAF6F0] dark:bg-black/20 flex items-center justify-between gap-2 text-xs">
                   <div>
-                    <div className="font-black text-sm">{m.fullName || m.email}</div>
-                    <div className="opacity-75" dir="ltr">
-                      {m.email}
-                    </div>
+                    <p className="font-bold">{m.full_name || m.email}</p>
+                    <p className="text-[11px] opacity-70">{m.email}</p>
                   </div>
-
                   <select
-                    disabled={!isSuperAdmin}
-                    value={m.role}
+                    value={m.user_roles?.[0]?.role || 'member'}
                     onChange={async (e) => {
-                      if (!supabase) return;
-                      const nextRole = e.target.value as AppRole;
-                      await supabase
-                        .from('user_roles')
-                        .upsert({ user_id: m.id, role: nextRole }, { onConflict: 'user_id' });
-                      await loadAdminData();
-                      showToast(lang === 'ar' ? 'تم تحديث الدور' : 'Role updated');
+                      const role = e.target.value as AppRole;
+                      await supabase?.from('user_roles').upsert({ user_id: m.id, role });
+                      notify(isAr ? 'تم تحديث الصلاحية' : 'Role updated');
+                      await loadAll();
                     }}
-                    className="rounded-xl bg-white/70 dark:bg-black/30 px-3 py-1.5 font-black outline-none"
+                    className="px-2 py-1 rounded-lg border border-[#D4AF37]/30 bg-white dark:bg-black/40 font-bold"
                   >
                     <option value="member">member</option>
                     <option value="admin">admin</option>
@@ -435,435 +259,310 @@ export const AdminPage: React.FC = () => {
                 </div>
               ))}
             </div>
-          </section>
-        </>
-      )}
-
-      {adminTab === 'spiritual' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
-          <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-3">
-            <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
-              {lang === 'ar' ? 'نشر تأمل يومي جديد' : 'Publish Daily Devotional'}
-            </h2>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!supabase || !devTitleAr.trim()) return;
-                await supabase.from('devotionals').upsert(
-                  {
-                    devotion_date: new Date().toISOString().slice(0, 10),
-                    title_ar: devTitleAr.trim(),
-                    title_en: devTitleAr.trim(),
-                    verse_ref_ar: devVerseRef.trim(),
-                    verse_ref_en: devVerseRef.trim(),
-                    verse_text_ar: devVerseText.trim(),
-                    verse_text_en: devVerseText.trim(),
-                    content_ar: devContentAr.trim(),
-                    content_en: devContentAr.trim(),
-                  },
-                  { onConflict: 'devotion_date' }
-                );
-                setDevTitleAr('');
-                setDevVerseRef('');
-                setDevVerseText('');
-                setDevContentAr('');
-                showToast(lang === 'ar' ? 'تم حفظ التأمل اليومي' : 'Devotional saved');
-              }}
-              className="space-y-2"
-            >
-              <input type="text" required value={devTitleAr} onChange={(e) => setDevTitleAr(e.target.value)} placeholder={lang === 'ar' ? 'عنوان التأمل' : 'Title'} className="w-full skeuo-inset rounded-xl px-3 py-2 outline-none font-bold" />
-              <input type="text" required value={devVerseRef} onChange={(e) => setDevVerseRef(e.target.value)} placeholder={lang === 'ar' ? 'شاهد الآية' : 'Verse ref'} className="w-full skeuo-inset rounded-xl px-3 py-2 outline-none" />
-              <input type="text" required value={devVerseText} onChange={(e) => setDevVerseText(e.target.value)} placeholder={lang === 'ar' ? 'نص الآية' : 'Verse text'} className="w-full skeuo-inset rounded-xl px-3 py-2 outline-none" />
-              <textarea rows={2} required value={devContentAr} onChange={(e) => setDevContentAr(e.target.value)} placeholder={lang === 'ar' ? 'نص التأمل' : 'Reflection'} className="w-full skeuo-inset rounded-xl p-3 outline-none resize-none" />
-              <button type="submit" className="skeuo-btn skeuo-btn-maroon w-full py-2">{lang === 'ar' ? 'حفظ التأمل' : 'Save Devotional'}</button>
-            </form>
-          </section>
-
-          <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-3">
-            <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
-              {lang === 'ar' ? 'الشخصيات الكتابية والدروس' : 'Characters & Lessons'}
-            </h2>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!supabase || !charNameAr.trim()) return;
-                await supabase.from('bible_characters').insert({
-                  name_ar: charNameAr.trim(),
-                  name_en: charNameAr.trim(),
-                  story_ar: charStoryAr.trim(),
-                  story_en: charStoryAr.trim(),
-                });
-                setCharNameAr('');
-                setCharStoryAr('');
-                await loadAdminData();
-              }}
-              className="flex gap-2"
-            >
-              <input type="text" required value={charNameAr} onChange={(e) => setCharNameAr(e.target.value)} placeholder={lang === 'ar' ? 'اسم الشخصية...' : 'Character name...'} className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none font-bold" />
-              <input type="text" value={charStoryAr} onChange={(e) => setCharStoryAr(e.target.value)} placeholder={lang === 'ar' ? 'نبذة...' : 'Story...'} className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none" />
-              <button type="submit" className="skeuo-btn skeuo-btn-gold px-3 py-2">{lang === 'ar' ? 'إضافة' : 'Add'}</button>
-            </form>
-            <div className="space-y-1 max-h-24 overflow-y-auto">
-              {charactersList.map((c) => (
-                <div key={c.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
-                  <span className="font-bold">{c.nameAr}</span>
-                  <button type="button" onClick={async () => { await supabase?.from('bible_characters').delete().eq('id', c.id); await loadAdminData(); }} className="text-rose-600"><Trash2 className="w-3.5 h-3.5" /></button>
-                </div>
-              ))}
-            </div>
-
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!supabase || !lessonTitleAr.trim()) return;
-                await supabase.from('lessons').insert({
-                  title_ar: lessonTitleAr.trim(),
-                  title_en: lessonTitleAr.trim(),
-                  content_ar: lessonContentAr.trim(),
-                  content_en: lessonContentAr.trim(),
-                });
-                setLessonTitleAr('');
-                setLessonContentAr('');
-                await loadAdminData();
-              }}
-              className="flex gap-2 pt-2"
-            >
-              <input type="text" required value={lessonTitleAr} onChange={(e) => setLessonTitleAr(e.target.value)} placeholder={lang === 'ar' ? 'عنوان الدرس...' : 'Lesson title...'} className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none font-bold" />
-              <input type="text" value={lessonContentAr} onChange={(e) => setLessonContentAr(e.target.value)} placeholder={lang === 'ar' ? 'محتوى...' : 'Content...'} className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none" />
-              <button type="submit" className="skeuo-btn skeuo-btn-maroon px-3 py-2">{lang === 'ar' ? 'إضافة درس' : 'Add Lesson'}</button>
-            </form>
-            <div className="space-y-1 max-h-24 overflow-y-auto">
-              {lessonsList.map((l) => (
-                <div key={l.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
-                  <span className="font-bold">{l.titleAr}</span>
-                  <button type="button" onClick={async () => { await supabase?.from('lessons').delete().eq('id', l.id); await loadAdminData(); }} className="text-rose-600"><Trash2 className="w-3.5 h-3.5" /></button>
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
-      )}
-
-      {adminTab === 'games' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
-          <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-3">
-            <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
-              {lang === 'ar' ? 'تعديل نقاط الأعضاء يدوياً (مع سجل Audit)' : 'Manual Point Adjustment'}
-            </h2>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!supabase || !adjMemberId) return;
-                await supabase.rpc('award_points', {
-                  p_user_id: adjMemberId,
-                  p_wallet_type: adjWallet,
-                  p_amount: Number(adjAmount) || 0,
-                  p_reason: adjReason.trim() || 'Admin manual adjustment',
-                });
-                setAdjReason('');
-                showToast(lang === 'ar' ? 'تم تعديل النقاط وتسجيلها' : 'Points adjusted');
-              }}
-              className="space-y-2"
-            >
-              <select required value={adjMemberId} onChange={(e) => setAdjMemberId(e.target.value)} className="w-full skeuo-inset rounded-xl px-3 py-2 font-bold outline-none">
-                <option value="">{lang === 'ar' ? '— اختر العضو —' : '— Select Member —'}</option>
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>{m.fullName || m.email}</option>
-                ))}
-              </select>
-              <div className="grid grid-cols-2 gap-2">
-                <select value={adjWallet} onChange={(e) => setAdjWallet(e.target.value as 'game' | 'spiritual')} className="skeuo-inset rounded-xl px-3 py-2 font-bold outline-none">
-                  <option value="game">{lang === 'ar' ? 'نقاط الألعاب' : 'Game Points'}</option>
-                  <option value="spiritual">{lang === 'ar' ? 'النقاط الروحية' : 'Spiritual Points'}</option>
-                </select>
-                <input type="number" value={adjAmount} onChange={(e) => setAdjAmount(Number(e.target.value))} className="skeuo-inset rounded-xl px-3 py-2 font-bold outline-none" />
-              </div>
-              <input type="text" required value={adjReason} onChange={(e) => setAdjReason(e.target.value)} placeholder={lang === 'ar' ? 'السبب (مطلوب للتوثيق)...' : 'Reason...'} className="w-full skeuo-inset rounded-xl px-3 py-2 outline-none" />
-              <button type="submit" className="skeuo-btn skeuo-btn-maroon w-full py-2">{lang === 'ar' ? 'تطبيق التعديل' : 'Apply Adjustment'}</button>
-            </form>
-          </section>
-
-          <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-3">
-            <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
-              {lang === 'ar' ? 'إدارة البطاقات الإيجابية والفوازير' : 'Positive Cards Manager'}
-            </h2>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!supabase || !newCardTitle.trim()) return;
-                await supabase.from('positive_cards').insert({
-                  card_type: 'positive',
-                  title_ar: newCardTitle.trim(),
-                  title_en: newCardTitle.trim(),
-                  content_ar: newCardContent.trim(),
-                  content_en: newCardContent.trim(),
-                });
-                setNewCardTitle('');
-                setNewCardContent('');
-                await loadAdminData();
-              }}
-              className="flex gap-2"
-            >
-              <input type="text" required value={newCardTitle} onChange={(e) => setNewCardTitle(e.target.value)} placeholder={lang === 'ar' ? 'العنوان...' : 'Title...'} className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none font-bold" />
-              <input type="text" required value={newCardContent} onChange={(e) => setNewCardContent(e.target.value)} placeholder={lang === 'ar' ? 'النص...' : 'Content...'} className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none" />
-              <button type="submit" className="skeuo-btn skeuo-btn-gold px-3 py-2">{lang === 'ar' ? 'إضافة' : 'Add'}</button>
-            </form>
-            <div className="space-y-1 max-h-40 overflow-y-auto">
-              {cardsList.map((c) => (
-                <div key={c.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
-                  <span className="font-bold">{c.titleAr}</span>
-                  <button type="button" onClick={async () => { await supabase?.from('positive_cards').delete().eq('id', c.id); await loadAdminData(); }} className="text-rose-600"><Trash2 className="w-3.5 h-3.5" /></button>
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
-      )}
-
-      {adminTab === 'operations' && (
-        <>
-          {/* Phase 4: Attendance, Follow-Up, Tasks & Private Admin Notes */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
-            <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
-                  {lang === 'ar' ? 'الحضور (QR / يدوي) والتصدير' : 'Attendance & CSV Export'}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() =>
-                    attendanceService.exportCsv(
-                      'members-attendance.csv',
-                      ['Name', 'Email', 'Role', 'Present'],
-                      members.map((m) => [
-                        m.fullName,
-                        m.email,
-                        m.role,
-                        records.some((r) => r.userId === m.id) ? 'Yes' : 'No',
-                      ])
-                    )
-                  }
-                  className="skeuo-btn skeuo-btn-gold px-3 py-1.5 text-[11px]"
-                >
-                  {lang === 'ar' ? 'تصدير CSV' : 'Export CSV'}
-                </button>
-              </div>
-
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!newSessionTitle.trim()) return;
-                  await attendanceService.createSession(
-                    newSessionTitle,
-                    new Date().toISOString().slice(0, 10)
-                  );
-                  setNewSessionTitle('');
-                  await loadAdminData();
-                  showToast(lang === 'ar' ? 'تم إنشاء جلسة الحضور' : 'Session created');
-                }}
-                className="flex gap-2"
-              >
-                <input
-                  type="text"
-                  required
-                  value={newSessionTitle}
-                  onChange={(e) => setNewSessionTitle(e.target.value)}
-                  placeholder={lang === 'ar' ? 'اسم الاجتماع / الجلسة...' : 'Session title...'}
-                  className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none font-bold"
-                />
-                <button type="submit" className="skeuo-btn skeuo-btn-maroon px-4 py-2">
-                  {lang === 'ar' ? 'جلسة جديدة' : 'New Session'}
-                </button>
-              </form>
-
-              {sessions.length > 0 && (
-                <select
-                  value={activeSessionId}
-                  onChange={async (e) => {
-                    setActiveSessionId(e.target.value);
-                    setRecords(await attendanceService.getRecords(e.target.value));
-                  }}
-                  className="w-full skeuo-inset rounded-xl px-3 py-2 font-bold outline-none"
-                >
-                  {sessions.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.titleAr} ({s.sessionDate}) — QR: {s.qrCodeToken}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                {members.map((m) => {
-                  const present = records.some((r) => r.userId === m.id);
-                  return (
-                    <div key={m.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
-                      <span className="font-bold">{m.fullName || m.email}</span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={!activeSessionId || present}
-                          onClick={async () => {
-                            await attendanceService.markAttendance(activeSessionId, m.id, 'manual');
-                            await loadAdminData();
-                          }}
-                          className={`skeuo-btn px-2.5 py-1 text-[10px] ${present ? 'bg-emerald-700 text-white' : 'skeuo-btn-gold'
-                            }`}
-                        >
-                          {present ? '✓ حاضر' : 'تسجيل حضور'}
-                        </button>
-                        {!present && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await attendanceService.createFollowUp(m.id, 'غياب عن الاجتماع');
-                              await loadAdminData();
-                              showToast(lang === 'ar' ? 'تمت إضافته للافتقاد' : 'Added to follow-up');
-                            }}
-                            className="skeuo-btn skeuo-btn-parchment px-2 py-1 text-[10px]"
-                          >
-                            افتقاد
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4">
-              <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
-                {lang === 'ar' ? 'الافتقاد، مهام الخدام، والملاحظات الخاصة' : 'Follow-Up, Tasks & Notes'}
-              </h2>
-
-              <div className="space-y-1.5 max-h-28 overflow-y-auto">
-                {followUps.map((f) => (
-                  <div key={f.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
-                    <span className="font-bold">{f.reason}</span>
-                    <select
-                      value={f.status}
-                      onChange={async (e) => {
-                        await attendanceService.updateFollowUpStatus(
-                          f.id,
-                          e.target.value as FollowUpTask['status']
-                        );
-                        await loadAdminData();
-                      }}
-                      className="rounded bg-white/70 dark:bg-black/30 px-2 py-0.5 font-bold"
-                    >
-                      <option value="open">open</option>
-                      <option value="contacted">contacted</option>
-                      <option value="resolved">resolved</option>
-                    </select>
-                  </div>
-                ))}
-              </div>
-
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  await eventsService.addAdminTask(newTaskTitle);
-                  setNewTaskTitle('');
-                  await loadAdminData();
-                }}
-                className="flex gap-2"
-              >
-                <input
-                  type="text"
-                  value={newTaskTitle}
-                  onChange={(e) => setNewTaskTitle(e.target.value)}
-                  placeholder={lang === 'ar' ? 'مهمة جديدة للخدام...' : 'New admin task...'}
-                  className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none"
-                />
-                <button type="submit" className="skeuo-btn skeuo-btn-gold px-3 py-2">
-                  {lang === 'ar' ? 'إضافة مهمة' : 'Add Task'}
-                </button>
-              </form>
-
-              <div className="space-y-1 max-h-24 overflow-y-auto">
-                {adminTasks.map((t) => (
-                  <div key={t.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
-                    <span className="font-bold">{t.title}</span>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await eventsService.updateAdminTask(t.id, t.status === 'done' ? 'todo' : 'done');
-                        await loadAdminData();
-                      }}
-                      className="skeuo-btn skeuo-btn-parchment px-2 py-0.5 text-[10px]"
-                    >
-                      {t.status}
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!authProfile) return;
-                  await eventsService.addAdminNote(authProfile.id, newNoteText);
-                  setNewNoteText('');
-                  await loadAdminData();
-                }}
-                className="flex gap-2"
-              >
-                <input
-                  type="text"
-                  value={newNoteText}
-                  onChange={(e) => setNewNoteText(e.target.value)}
-                  placeholder={lang === 'ar' ? 'ملاحظة إدارية خاصة...' : 'Private admin note...'}
-                  className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none"
-                />
-                <button type="submit" className="skeuo-btn skeuo-btn-maroon px-3 py-2">
-                  {lang === 'ar' ? 'حفظ' : 'Save'}
-                </button>
-              </form>
-
-              <div className="space-y-1 max-h-24 overflow-y-auto">
-                {adminNotes.map((n) => (
-                  <div key={n.id} className="skeuo-inset rounded-xl p-2 font-bold">
-                    🔒 {n.noteText}
-                  </div>
-                ))}
-              </div>
-
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!newEventTitle.trim()) return;
-                  await eventsService.createEvent({
-                    titleAr: newEventTitle,
-                    descriptionAr: newEventTitle,
-                    eventDate: new Date(Date.now() + 7 * 86400000).toISOString(),
-                    location: newEventLoc,
-                    capacity: 100,
-                  });
-                  setNewEventTitle('');
-                  setNewEventLoc('');
-                  await loadAdminData();
-                  showToast(lang === 'ar' ? 'تمت إضافة الفعالية' : 'Event created');
-                }}
-                className="flex gap-2 pt-2 border-t border-[#C9B596]/40"
-              >
-                <input type="text" required value={newEventTitle} onChange={(e) => setNewEventTitle(e.target.value)} placeholder={lang === 'ar' ? 'فعالية جديدة...' : 'New event...'} className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none" />
-                <input type="text" value={newEventLoc} onChange={(e) => setNewEventLoc(e.target.value)} placeholder={lang === 'ar' ? 'المكان...' : 'Location...'} className="w-28 skeuo-inset rounded-xl px-2 py-2 outline-none" />
-                <button type="submit" className="skeuo-btn skeuo-btn-gold px-3 py-2">{lang === 'ar' ? 'إضافة' : 'Add'}</button>
-              </form>
-              <div className="space-y-1 max-h-20 overflow-y-auto">
-                {eventsList.map((ev) => (
-                  <div key={ev.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
-                    <span className="font-bold">{ev.titleAr}</span>
-                    <button type="button" onClick={async () => { await supabase?.from('events').delete().eq('id', ev.id); await loadAdminData(); }} className="text-rose-600"><Trash2 className="w-3.5 h-3.5" /></button>
-                  </div>
-                ))}
-              </div>
-            </section>
           </div>
-      <AdminTafsirPanel />
-      </>
+
+          <div className="space-y-6">
+            <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3">
+              <h2 className="font-bold text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إدارة الفرق' : 'Teams'}</h2>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newTeamNameAr.trim()) return;
+                  await supabase?.from('teams').insert({ id: `team-${Date.now()}`, name_ar: newTeamNameAr, name_en: newTeamNameEn || newTeamNameAr });
+                  setNewTeamNameAr('');
+                  setNewTeamNameEn('');
+                  notify(isAr ? 'تمت إضافة الفريق' : 'Team added');
+                  await loadAll();
+                }}
+                className="flex gap-2"
+              >
+                <input value={newTeamNameAr} onChange={(e) => setNewTeamNameAr(e.target.value)} placeholder={isAr ? 'اسم الفريق' : 'Team name'} className="flex-1 px-3 py-2 rounded-xl border border-[#D4AF37]/30 text-xs" />
+                <button type="submit" className="px-4 py-2 rounded-xl bg-[#5C162E] text-white text-xs font-bold"><Plus className="w-4 h-4" /></button>
+              </form>
+              <div className="space-y-1.5">
+                {teams.map((t) => (
+                  <div key={t.id} className="p-2.5 rounded-xl bg-[#FAF6F0] dark:bg-black/20 flex items-center justify-between text-xs font-bold">
+                    <span>{isAr ? t.name_ar : t.name_en}</span>
+                    <button type="button" onClick={async () => { await supabase?.from('teams').delete().eq('id', t.id); await loadAll(); }} className="text-rose-500"><Trash2 className="w-4 h-4" /></button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3">
+              <h2 className="font-bold text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'تعديل رصيد النقاط' : 'Adjust Member Points'}</h2>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!ptsUserId) return;
+                  await supabase?.from('point_transactions').insert({ user_id: ptsUserId, wallet_type: ptsWallet, amount: ptsAmount, reason: ptsReason || 'Admin adjustment', created_by: authProfile.id });
+                  notify(isAr ? 'تم تسجيل تعديل النقاط' : 'Points adjusted');
+                  setPtsReason('');
+                }}
+                className="grid grid-cols-2 gap-2 text-xs"
+              >
+                <select value={ptsUserId} onChange={(e) => setPtsUserId(e.target.value)} className="col-span-2 px-3 py-2 rounded-xl border border-[#D4AF37]/30">
+                  <option value="">{isAr ? 'اختر العضو...' : 'Select member...'}</option>
+                  {members.map((m) => <option key={m.id} value={m.id}>{m.full_name || m.email}</option>)}
+                </select>
+                <select value={ptsWallet} onChange={(e) => setPtsWallet(e.target.value as any)} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30">
+                  <option value="game_points">{isAr ? 'نقاط الألعاب' : 'Game Points'}</option>
+                  <option value="spiritual_points">{isAr ? 'النقاط الروحية' : 'Spiritual Points'}</option>
+                </select>
+                <input type="number" value={ptsAmount} onChange={(e) => setPtsAmount(Number(e.target.value))} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+                <input value={ptsReason} onChange={(e) => setPtsReason(e.target.value)} placeholder={isAr ? 'السبب...' : 'Reason...'} className="col-span-2 px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+                <button type="submit" className="col-span-2 py-2 rounded-xl bg-[#5C162E] text-white font-bold">{isAr ? 'تطبيق' : 'Apply'}</button>
+              </form>
+            </div>
+          </div>
+        </div>
       )}
-    </main >
+
+      {tab === 'content' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await supabase?.from('devotionals').insert({ title_ar: devTitleAr, title_en: devTitleAr, verse_ref: devVerseRef, content_ar: devBodyAr, content_en: devBodyAr, publish_date: new Date().toISOString().slice(0, 10) });
+                setDevTitleAr(''); setDevVerseRef(''); setDevBodyAr('');
+                notify(isAr ? 'تم نشر التأمل اليومي' : 'Devotional published');
+              }}
+              className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3 text-xs"
+            >
+              <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إضافة التأمل اليومي' : 'Add Daily Devotional'}</h2>
+              <input required value={devTitleAr} onChange={(e) => setDevTitleAr(e.target.value)} placeholder={isAr ? 'العنوان' : 'Title'} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <input required value={devVerseRef} onChange={(e) => setDevVerseRef(e.target.value)} placeholder={isAr ? 'الشاهد (مثال: يوحنا 3: 16)' : 'Verse Ref'} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <textarea required rows={3} value={devBodyAr} onChange={(e) => setDevBodyAr(e.target.value)} placeholder={isAr ? 'نص التأمل...' : 'Content...'} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <button type="submit" className="w-full py-2 rounded-xl bg-[#5C162E] text-white font-bold">{isAr ? 'نشر' : 'Publish'}</button>
+            </form>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await supabase?.from('lessons').insert({ title_ar: lessonTitleAr, title_en: lessonTitleAr, bible_ref: lessonRef, content_ar: lessonTitleAr });
+                setLessonTitleAr(''); setLessonRef('');
+                notify(isAr ? 'تمت إضافة الدرس' : 'Lesson added');
+              }}
+              className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3 text-xs"
+            >
+              <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إضافة درس جديد' : 'Add Lesson'}</h2>
+              <input required value={lessonTitleAr} onChange={(e) => setLessonTitleAr(e.target.value)} placeholder={isAr ? 'عنوان الدرس' : 'Lesson title'} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <input value={lessonRef} onChange={(e) => setLessonRef(e.target.value)} placeholder={isAr ? 'الشاهد الكتابي' : 'Bible reference'} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <button type="submit" className="w-full py-2 rounded-xl bg-[#5C162E] text-white font-bold">{isAr ? 'حفظ الدرس' : 'Save Lesson'}</button>
+            </form>
+          </div>
+          <AdminTafsirPanel />
+        </div>
+      )}
+
+      {tab === 'attendance' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3 text-xs">
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'جلسات الحضور' : 'Attendance Sessions'}</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!sessionTitle.trim()) return;
+                await supabase?.from('attendance_sessions').insert({ title_ar: sessionTitle, title_en: sessionTitle, session_date: new Date().toISOString().slice(0, 10), qr_code: `QR-${Date.now()}` });
+                setSessionTitle('');
+                notify(isAr ? 'تم فتح جلسة حضور' : 'Session created');
+                await loadAll();
+              }}
+              className="flex gap-2"
+            >
+              <input value={sessionTitle} onChange={(e) => setSessionTitle(e.target.value)} placeholder={isAr ? 'عنوان الاجتماع...' : 'Session title...'} className="flex-1 px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#5C162E] text-white font-bold"><Plus className="w-4 h-4" /></button>
+            </form>
+            <div className="space-y-1.5">
+              {sessions.map((s) => (
+                <div key={s.id} className="p-2.5 rounded-xl bg-[#FAF6F0] dark:bg-black/20 flex items-center justify-between">
+                  <span className="font-bold">{s.title_ar} ({s.session_date})</span>
+                  <span className="text-[11px] font-mono text-[#5C162E] dark:text-[#D4AF37]">{s.qr_code}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3 text-xs">
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إدارة الفعاليات' : 'Events'}</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!eventTitle.trim()) return;
+                await supabase?.from('events').insert({ title_ar: eventTitle, title_en: eventTitle, event_date: eventDate || new Date().toISOString().slice(0, 10) });
+                setEventTitle('');
+                notify(isAr ? 'تمت إضافة الفعالية' : 'Event added');
+                await loadAll();
+              }}
+              className="flex gap-2"
+            >
+              <input value={eventTitle} onChange={(e) => setEventTitle(e.target.value)} placeholder={isAr ? 'اسم الفعالية...' : 'Event title...'} className="flex-1 px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} className="px-2 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#5C162E] text-white font-bold"><Plus className="w-4 h-4" /></button>
+            </form>
+            <div className="space-y-1.5">
+              {eventsList.map((ev) => (
+                <div key={ev.id} className="p-2.5 rounded-xl bg-[#FAF6F0] dark:bg-black/20 flex items-center justify-between font-bold">
+                  <span>{ev.title_ar}</span>
+                  <button type="button" onClick={async () => { await supabase?.from('events').delete().eq('id', ev.id); await loadAll(); }} className="text-rose-500"><Trash2 className="w-4 h-4" /></button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'interactive' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+          <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3">
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إضافة موسم ماراثون' : 'Create Marathon Season'}</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await phase5Service.createSeason({
+                  titleAr: seasonTitleAr,
+                  titleEn: seasonTitleEn || seasonTitleAr,
+                  descriptionAr: '',
+                  descriptionEn: '',
+                  startDate: new Date().toISOString().slice(0, 10),
+                  endDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+                  isActive: true,
+                });
+                setSeasonTitleAr(''); setSeasonTitleEn('');
+                notify(isAr ? 'تم إنشاء الموسم' : 'Season created');
+              }}
+              className="flex gap-2"
+            >
+              <input required value={seasonTitleAr} onChange={(e) => setSeasonTitleAr(e.target.value)} placeholder={isAr ? 'اسم الموسم...' : 'Season title...'} className="flex-1 px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#5C162E] text-white font-bold">{isAr ? 'إنشاء' : 'Create'}</button>
+            </form>
+
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37] pt-3">{isAr ? 'إضافة مكافأة للمتجر' : 'Add Store Reward'}</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await phase5Service.createReward({
+                  titleAr: rewardTitleAr,
+                  titleEn: rewardTitleAr,
+                  descriptionAr: '',
+                  descriptionEn: '',
+                  costPoints: rewardCost,
+                  walletType: 'game_points',
+                  stock: 10,
+                  imageUrl: '',
+                  isActive: true,
+                });
+                setRewardTitleAr('');
+                notify(isAr ? 'تمت إضافة المكافأة' : 'Reward added');
+                await loadAll();
+              }}
+              className="flex gap-2"
+            >
+              <input required value={rewardTitleAr} onChange={(e) => setRewardTitleAr(e.target.value)} placeholder={isAr ? 'اسم المكافأة...' : 'Reward title...'} className="flex-1 px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <input type="number" value={rewardCost} onChange={(e) => setRewardCost(Number(e.target.value))} className="w-20 px-2 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#5C162E] text-white font-bold"><Plus className="w-4 h-4" /></button>
+            </form>
+            <div className="space-y-1">
+              {rewards.map((r) => <div key={r.id} className="p-2 rounded-xl bg-[#FAF6F0] dark:bg-black/20 font-bold flex justify-between"><span>{isAr ? r.titleAr : r.titleEn}</span><span>{r.costPoints} pts</span></div>)}
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3">
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'طلبات استبدال النقاط' : 'Redemption Requests'}</h2>
+            <div className="space-y-2 max-h-80 overflow-y-auto">
+              {redemptions.map((rq) => (
+                <div key={rq.id} className="p-3 rounded-xl bg-[#FAF6F0] dark:bg-black/20 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-bold">{rq.memberName} — {isAr ? rq.rewardTitleAr : rq.rewardTitleEn}</p>
+                    <p className="text-[11px] opacity-70">{rq.pointsSpent} pts · {rq.status}</p>
+                  </div>
+                  {rq.status === 'pending' && (
+                    <div className="flex gap-1.5">
+                      <button type="button" onClick={async () => { await phase5Service.updateRedemptionStatus(rq.id, 'approved'); await loadAll(); }} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">{isAr ? 'قبول' : 'Approve'}</button>
+                      <button type="button" onClick={async () => { await phase5Service.updateRedemptionStatus(rq.id, 'rejected'); await loadAll(); }} className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold">{isAr ? 'رفض' : 'Reject'}</button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'settings' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
+          <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3">
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'الأجواء الموسمية والخلفية' : 'Seasonal Atmosphere'}</h2>
+            <select
+              value={activeSeason}
+              onChange={(e) => void updateSettings({ activeSeason: e.target.value as SeasonalTheme })}
+              className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/30 font-bold"
+            >
+              <option value="regular">{isAr ? 'الأيام العادية' : 'Regular'}</option>
+              <option value="christmas">{isAr ? 'عيد الميلاد (مع الثلج)' : 'Christmas (Snow)'}</option>
+              <option value="holy_week">{isAr ? 'أسبوع الآلام' : 'Holy Week'}</option>
+              <option value="easter">{isAr ? 'عيد القيامة' : 'Easter'}</option>
+              <option value="custom">{isAr ? 'خلفية مخصصة' : 'Custom'}</option>
+            </select>
+            <label className="block font-bold">
+              {isAr ? `تعتيم الخلفية: ${Math.round(overlayOpacity * 100)}%` : `Overlay Opacity: ${Math.round(overlayOpacity * 100)}%`}
+              <input
+                type="range"
+                min={0.1}
+                max={0.9}
+                step={0.05}
+                value={overlayOpacity}
+                onChange={(e) => void updateSettings({ overlayOpacity: Number(e.target.value) })}
+                className="w-full mt-1"
+              />
+            </label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (f) {
+                  await uploadSeasonalBg(f);
+                  notify(isAr ? 'تم رفع الخلفية المخصصة' : 'Custom background uploaded');
+                }
+              }}
+              className="w-full"
+            />
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await supabase?.from('app_settings').update({
+                site_name_ar: siteNameAr,
+                site_name_en: siteNameEn,
+                banner_text_ar: bannerTextAr,
+                banner_enabled: bannerEnabled,
+                enable_games: enableGames,
+                enable_chat: enableChat,
+                enable_marathon: enableMarathon,
+                enable_rewards: enableRewards,
+              }).eq('id', 'default');
+              notify(isAr ? 'تم حفظ إعدادات المنصة' : 'Site settings saved');
+            }}
+            className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3"
+          >
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إعدادات المنصة والأقسام' : 'Platform & Module Toggles'}</h2>
+            <input value={siteNameAr} onChange={(e) => setSiteNameAr(e.target.value)} placeholder="اسم المنصة (عربي)" className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+            <input value={siteNameEn} onChange={(e) => setSiteNameEn(e.target.value)} placeholder="Site Name (EN)" className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+            <input value={bannerTextAr} onChange={(e) => setBannerTextAr(e.target.value)} placeholder={isAr ? 'نص الإعلان العلوي...' : 'Banner text...'} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+            <div className="grid grid-cols-2 gap-2 font-bold">
+              <label className="flex items-center gap-2"><input type="checkbox" checked={bannerEnabled} onChange={(e) => setBannerEnabled(e.target.checked)} /> {isAr ? 'تفعيل الإعلان' : 'Banner'}</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={enableGames} onChange={(e) => setEnableGames(e.target.checked)} /> {isAr ? 'الألعاب' : 'Games'}</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={enableChat} onChange={(e) => setEnableChat(e.target.checked)} /> {isAr ? 'الدردشة' : 'Chat'}</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={enableMarathon} onChange={(e) => setEnableMarathon(e.target.checked)} /> {isAr ? 'الماراثون' : 'Marathon'}</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={enableRewards} onChange={(e) => setEnableRewards(e.target.checked)} /> {isAr ? 'المكافآت' : 'Rewards'}</label>
+            </div>
+            <button type="submit" className="w-full py-2 rounded-xl bg-[#5C162E] text-white font-bold">{isAr ? 'حفظ الإعدادات' : 'Save Settings'}</button>
+          </form>
+        </div>
+      )}
+    </main>
   );
 };
