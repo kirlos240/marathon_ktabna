@@ -6,7 +6,9 @@ import { SeasonProvider } from './contexts/SeasonContext';
 import { AdminPage } from './pages/AdminPage';
 import { AuthPage } from './pages/AuthPage';
 import { BiblePage } from './pages/BiblePage';
+import { ChatPage } from './pages/ChatPage';
 import { DevotionPage } from './pages/DevotionPage';
+import { GamesPage } from './pages/GamesPage';
 import { HomePage } from './pages/HomePage';
 import { LessonsPage } from './pages/LessonsPage';
 import { LibraryPage } from './pages/LibraryPage';
@@ -48,6 +50,8 @@ export function App() {
                 <Route path="/bible" element={<BiblePage />} />
                 <Route path="/lessons" element={<LessonsPage />} />
                 <Route path="/library" element={<LibraryPage />} />
+                <Route path="/games" element={<GamesPage />} />
+                <Route path="/chat" element={<ChatPage />} />
                 <Route path="/admin" element={<AdminPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>

@@ -4,10 +4,12 @@ import {
   BookOpen,
   Eye,
   FolderOpen,
+  Gamepad2,
   GraduationCap,
   Home,
   LogIn,
   LogOut,
+  MessageCircle,
   Moon,
   Shield,
   Sun,
@@ -27,6 +29,8 @@ export const TopHeader: React.FC = () => {
     { to: '/bible', labelAr: 'الكتاب المقدس', labelEn: 'Bible', icon: BookOpen },
     { to: '/lessons', labelAr: 'الدروس', labelEn: 'Lessons', icon: GraduationCap },
     { to: '/library', labelAr: 'المكتبة', labelEn: 'Library', icon: FolderOpen },
+    { to: '/games', labelAr: 'الألعاب', labelEn: 'Games', icon: Gamepad2 },
+    { to: '/chat', labelAr: 'الدردشة', labelEn: 'Chat', icon: MessageCircle },
     { to: '/admin', labelAr: 'الإدارة', labelEn: 'Admin', icon: Shield },
   ];
 

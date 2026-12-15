@@ -10,7 +10,7 @@ import {
 import { supabase } from '../lib/supabaseClient';
 
 export const DevotionPage: React.FC = () => {
-  const { user, lang } = useApp();
+  const { authProfile, lang } = useApp();
   const [authUid, setAuthUid] = useState<string>('');
   const [devotion, setDevotion] = useState<DevotionalItem | null>(null);
   const [prayers, setPrayers] = useState<PrayerItem[]>([]);
@@ -60,7 +60,7 @@ export const DevotionPage: React.FC = () => {
     if (!prayerText.trim()) return;
     await devotionService.addPrayer(
       authUid || undefined,
-      user?.name || 'عضو',
+      authProfile?.fullName || 'عضو',
       prayerText,
       prayerAnon
     );
