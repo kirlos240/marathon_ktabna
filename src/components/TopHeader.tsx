@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
+  Calendar,
   Eye,
   FolderOpen,
   Gamepad2,
@@ -31,6 +32,7 @@ export const TopHeader: React.FC = () => {
     { to: '/library', labelAr: 'المكتبة', labelEn: 'Library', icon: FolderOpen },
     { to: '/games', labelAr: 'الألعاب', labelEn: 'Games', icon: Gamepad2 },
     { to: '/chat', labelAr: 'الدردشة', labelEn: 'Chat', icon: MessageCircle },
+    { to: '/events', labelAr: 'الفعاليات', labelEn: 'Events', icon: Calendar },
     { to: '/admin', labelAr: 'الإدارة', labelEn: 'Admin', icon: Shield },
   ];
 
