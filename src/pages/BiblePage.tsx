@@ -18,6 +18,7 @@ import {
   BibleBook,
   BibleCharacter,
   BibleNote,
+  BibleTafsir,
   bibleService,
   BibleVerse,
 } from '../services/bibleService';
@@ -42,6 +43,7 @@ export const BiblePage: React.FC = () => {
   const [shareVerse, setShareVerse] = useState<BibleVerse | null>(null);
 
   const [characters, setCharacters] = useState<BibleCharacter[]>([]);
+  const [tafsirs, setTafsirs] = useState<BibleTafsir[]>([]);
 
   useEffect(() => {
     void supabase?.auth.getUser().then(({ data }) => {
@@ -52,8 +54,12 @@ export const BiblePage: React.FC = () => {
   }, []);
 
   const loadChapterData = async (uid: string, bId: string, ch: number) => {
-    const vList = await bibleService.getVerses(bId, ch);
+    const [vList, tList] = await Promise.all([
+      bibleService.getVerses(bId, ch),
+      bibleService.getTafsir(bId, ch),
+    ]);
     setVerses(vList);
+    setTafsirs(tList);
     if (uid) {
       const ann = await bibleService.getUserAnnotations(uid, bId, ch);
       setHighlights(ann.highlights);
@@ -136,38 +142,6 @@ export const BiblePage: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              <a
-                href={activeBook?.tafsirUrl || 'https://st-takla.org/pub_Bible-Interpretations/Holy-Bible-Tafsir-01-Old-Testament/index.html'}
-                target="_blank"
-                rel="noreferrer"
-                className="skeuo-btn skeuo-btn-parchment px-2.5 py-1.5 text-[11px] font-bold"
-              >
-                {lang === 'ar' ? 'تفسير السفر' : 'Tafsir'}
-              </a>
-              <a
-                href="https://st-takla.org/Full-Free-Coptic-Books/FreeCopticBooks-002-Holy-Arabic-Bible-Dictionary/00_index.html"
-                target="_blank"
-                rel="noreferrer"
-                className="skeuo-btn skeuo-btn-parchment px-2.5 py-1.5 text-[11px] font-bold"
-              >
-                {lang === 'ar' ? 'قاموس الكتاب' : 'Dictionary'}
-              </a>
-              <a
-                href="https://st-takla.org/Gallery/Bible-Illustrations.html"
-                target="_blank"
-                rel="noreferrer"
-                className="skeuo-btn skeuo-btn-parchment px-2.5 py-1.5 text-[11px] font-bold"
-              >
-                {lang === 'ar' ? 'صور الكتاب' : 'Images'}
-              </a>
-              <a
-                href="https://st-takla.org/FAQ-Questions-VS-Answers/01-Questions-Related-to-The-Holy-Bible/00-index.html"
-                target="_blank"
-                rel="noreferrer"
-                className="skeuo-btn skeuo-btn-parchment px-2.5 py-1.5 text-[11px] font-bold"
-              >
-                {lang === 'ar' ? 'أسئلة' : 'FAQ'}
-              </a>
               <button
                 type="button"
                 onClick={() => setFontSize((f) => Math.max(15, f - 2))}
@@ -295,6 +269,37 @@ export const BiblePage: React.FC = () => {
               })}
             </div>
           )}
+
+          {/* Custom Tafsir Panel */}
+          <div className="pt-4 border-t border-[#D4AF37]/25 space-y-3">
+            <h3 className="text-sm font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-2">
+              <BookOpen className="w-4 h-4" />
+              <span>{lang === 'ar' ? 'التفسير والتأملات' : 'Tafsir & Commentary'}</span>
+            </h3>
+            {tafsirs.length === 0 ? (
+              <p className="text-xs text-[#7C6055] dark:text-[#D7C3AE]">
+                {lang === 'ar'
+                  ? 'لا يوجد تفسير مضاف لهذا الأصحاح بعد.'
+                  : 'No commentary added for this chapter yet.'}
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {tafsirs.map((t) => (
+                  <div key={t.id} className="skeuo-inset rounded-2xl p-4 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs font-black text-[#5C162E] dark:text-[#FAE084]">
+                      <span>
+                        {t.title || (t.verseNumber ? (lang === 'ar' ? `آية ${t.verseNumber}` : `Verse ${t.verseNumber}`) : (lang === 'ar' ? 'تفسير الأصحاح' : 'Chapter Commentary'))}
+                      </span>
+                      <span className="text-[10px] font-bold text-[#7C6055] dark:text-[#D7C3AE]">{t.sourceName}</span>
+                    </div>
+                    <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-line text-[#2D1B15] dark:text-[#F5EBD9]">
+                      {lang === 'ar' ? (t.contentAr || t.contentEn) : (t.contentEn || t.contentAr)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
       ) : (
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">

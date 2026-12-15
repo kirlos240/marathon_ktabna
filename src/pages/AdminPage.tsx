@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AdminTafsirPanel } from '../components/AdminTafsirPanel';
 import { Lock, Plus, Shield, Sparkles, Trash2, Upload, Users } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { SeasonalTheme, useSeason } from '../contexts/SeasonContext';
@@ -231,9 +232,8 @@ export const AdminPage: React.FC = () => {
             key={tb.id}
             type="button"
             onClick={() => setAdminTab(tb.id)}
-            className={`shrink-0 sm:flex-1 py-2.5 px-3 rounded-xl cursor-pointer ${
-              adminTab === tb.id ? 'skeuo-btn-maroon text-white' : ''
-            }`}
+            className={`shrink-0 sm:flex-1 py-2.5 px-3 rounded-xl cursor-pointer ${adminTab === tb.id ? 'skeuo-btn-maroon text-white' : ''
+              }`}
           >
             {lang === 'ar' ? tb.labelAr : tb.labelEn}
           </button>
@@ -241,203 +241,202 @@ export const AdminPage: React.FC = () => {
       </div>
 
       {adminTab === 'overview' && (
-      <>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Seasonal Theme & Atmosphere Manager */}
-        <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4 text-xs">
-          <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-[#D4AF37]" />
-            <span>
-              {lang === 'ar'
-                ? 'إدارة الأجواء والمواسم الكنسية'
-                : 'Seasonal Theme & Atmosphere Manager'}
-            </span>
-          </h2>
+        <>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Seasonal Theme & Atmosphere Manager */}
+            <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4 text-xs">
+              <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-[#D4AF37]" />
+                <span>
+                  {lang === 'ar'
+                    ? 'إدارة الأجواء والمواسم الكنسية'
+                    : 'Seasonal Theme & Atmosphere Manager'}
+                </span>
+              </h2>
 
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { id: 'christmas', labelAr: '🎄 عيد الميلاد (ثلج)', labelEn: '🎄 Christmas (Snow)' },
-                { id: 'holy_week', labelAr: '🕯️ أسبوع الآلام', labelEn: '🕯️ Holy Week' },
-                { id: 'easter', labelAr: '☀️ عيد القيامة', labelEn: '☀️ Easter' },
-                { id: 'regular', labelAr: '📖 الأيام العادية', labelEn: '📖 Regular' },
-                { id: 'custom', labelAr: '🖼️ مناسبة خاصة', labelEn: '🖼️ Custom' },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                disabled={!isSuperAdmin}
-                onClick={() => {
-                  void updateSeasonSettings({ activeSeason: item.id as SeasonalTheme });
-                  showToast(lang === 'ar' ? 'تم تحديث الموسم' : 'Season updated');
-                }}
-                className={`skeuo-btn px-3 py-1.5 text-[11px] ${
-                  seasonSettings.activeSeason === item.id
-                    ? 'skeuo-btn-maroon text-white'
-                    : 'skeuo-btn-parchment'
-                }`}
-              >
-                {lang === 'ar' ? item.labelAr : item.labelEn}
-              </button>
-            ))}
-          </div>
-
-          <div className="space-y-1">
-            <div className="flex items-center justify-between font-bold">
-              <span>{lang === 'ar' ? 'تباين الخلفية:' : 'Overlay Opacity:'}</span>
-              <span>{Math.round(seasonSettings.overlayOpacity * 100)}%</span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={0.85}
-              step={0.05}
-              disabled={!isSuperAdmin}
-              value={seasonSettings.overlayOpacity}
-              onChange={(e) =>
-                void updateSeasonSettings({ overlayOpacity: Number(e.target.value) })
-              }
-              className="w-full accent-[#5C162E]"
-            />
-          </div>
-
-          {isSuperAdmin && (
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="skeuo-btn skeuo-btn-gold px-3.5 py-2 cursor-pointer">
-                <Upload className="w-3.5 h-3.5" />
-                <span>{lang === 'ar' ? 'رفع خلفية موسمية' : 'Upload Seasonal BG'}</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    const url = await uploadSeasonalBg(file);
-                    if (url) {
-                      await updateSeasonSettings({ activeSeason: 'custom', customBgUrl: url });
-                      showToast(lang === 'ar' ? 'تم رفع الخلفية الموسمية' : 'Background uploaded');
-                    }
-                  }}
-                />
-              </label>
-              {seasonSettings.customBgUrl && (
-                <button
-                  type="button"
-                  onClick={() => void updateSeasonSettings({ customBgUrl: '' })}
-                  className="skeuo-btn skeuo-btn-parchment px-3 py-2"
-                >
-                  {lang === 'ar' ? 'إزالة الخلفية' : 'Clear BG'}
-                </button>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* Teams Manager */}
-        <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4 text-xs">
-          <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-2">
-            <Users className="w-5 h-5" />
-            <span>{lang === 'ar' ? 'إدارة الفرق' : 'Teams Management'}</span>
-          </h2>
-
-          {isSuperAdmin && (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!newTeamName.trim() || !supabase) return;
-                await supabase.from('teams').insert({
-                  id: `team-${Date.now()}`,
-                  name_ar: newTeamName.trim(),
-                  name_en: newTeamName.trim(),
-                });
-                setNewTeamName('');
-                await loadAdminData();
-                showToast(lang === 'ar' ? 'تم إنشاء الفريق' : 'Team created');
-              }}
-              className="flex gap-2"
-            >
-              <input
-                type="text"
-                required
-                value={newTeamName}
-                onChange={(e) => setNewTeamName(e.target.value)}
-                placeholder={lang === 'ar' ? 'اسم الفريق الجديد...' : 'New team name...'}
-                className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none font-bold"
-              />
-              <button type="submit" className="skeuo-btn skeuo-btn-maroon px-4 py-2">
-                <Plus className="w-3.5 h-3.5 text-[#FAE084]" />
-                <span>{lang === 'ar' ? 'إضافة' : 'Add'}</span>
-              </button>
-            </form>
-          )}
-
-          <div className="space-y-2 max-h-52 overflow-y-auto">
-            {teams.map((tm) => (
-              <div key={tm.id} className="skeuo-inset rounded-xl p-2.5 flex items-center justify-between">
-                <span className="font-black">{lang === 'ar' ? tm.nameAr : tm.nameEn}</span>
-                {isSuperAdmin && (
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'christmas', labelAr: '🎄 عيد الميلاد (ثلج)', labelEn: '🎄 Christmas (Snow)' },
+                    { id: 'holy_week', labelAr: '🕯️ أسبوع الآلام', labelEn: '🕯️ Holy Week' },
+                    { id: 'easter', labelAr: '☀️ عيد القيامة', labelEn: '☀️ Easter' },
+                    { id: 'regular', labelAr: '📖 الأيام العادية', labelEn: '📖 Regular' },
+                    { id: 'custom', labelAr: '🖼️ مناسبة خاصة', labelEn: '🖼️ Custom' },
+                  ] as const
+                ).map((item) => (
                   <button
+                    key={item.id}
                     type="button"
-                    onClick={async () => {
-                      if (!supabase) return;
-                      await supabase.from('teams').delete().eq('id', tm.id);
-                      await loadAdminData();
+                    disabled={!isSuperAdmin}
+                    onClick={() => {
+                      void updateSeasonSettings({ activeSeason: item.id as SeasonalTheme });
+                      showToast(lang === 'ar' ? 'تم تحديث الموسم' : 'Season updated');
                     }}
-                    className="text-rose-600 hover:opacity-80"
+                    className={`skeuo-btn px-3 py-1.5 text-[11px] ${seasonSettings.activeSeason === item.id
+                      ? 'skeuo-btn-maroon text-white'
+                      : 'skeuo-btn-parchment'
+                      }`}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    {lang === 'ar' ? item.labelAr : item.labelEn}
                   </button>
-                )}
+                ))}
               </div>
-            ))}
-          </div>
-        </section>
-      </div>
 
-      {/* Members & Roles */}
-      <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4 text-xs">
-        <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
-          {lang === 'ar' ? `الأعضاء والأدوار (${members.length})` : `Members & Roles (${members.length})`}
-        </h2>
-
-        <div className="space-y-2 max-h-96 overflow-y-auto">
-          {members.map((m) => (
-            <div
-              key={m.id}
-              className="skeuo-inset rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2"
-            >
-              <div>
-                <div className="font-black text-sm">{m.fullName || m.email}</div>
-                <div className="opacity-75" dir="ltr">
-                  {m.email}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between font-bold">
+                  <span>{lang === 'ar' ? 'تباين الخلفية:' : 'Overlay Opacity:'}</span>
+                  <span>{Math.round(seasonSettings.overlayOpacity * 100)}%</span>
                 </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={0.85}
+                  step={0.05}
+                  disabled={!isSuperAdmin}
+                  value={seasonSettings.overlayOpacity}
+                  onChange={(e) =>
+                    void updateSeasonSettings({ overlayOpacity: Number(e.target.value) })
+                  }
+                  className="w-full accent-[#5C162E]"
+                />
               </div>
 
-              <select
-                disabled={!isSuperAdmin}
-                value={m.role}
-                onChange={async (e) => {
-                  if (!supabase) return;
-                  const nextRole = e.target.value as AppRole;
-                  await supabase
-                    .from('user_roles')
-                    .upsert({ user_id: m.id, role: nextRole }, { onConflict: 'user_id' });
-                  await loadAdminData();
-                  showToast(lang === 'ar' ? 'تم تحديث الدور' : 'Role updated');
-                }}
-                className="rounded-xl bg-white/70 dark:bg-black/30 px-3 py-1.5 font-black outline-none"
-              >
-                <option value="member">member</option>
-                <option value="admin">admin</option>
-                <option value="super_admin">super_admin</option>
-              </select>
+              {isSuperAdmin && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="skeuo-btn skeuo-btn-gold px-3.5 py-2 cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{lang === 'ar' ? 'رفع خلفية موسمية' : 'Upload Seasonal BG'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const url = await uploadSeasonalBg(file);
+                        if (url) {
+                          await updateSeasonSettings({ activeSeason: 'custom', customBgUrl: url });
+                          showToast(lang === 'ar' ? 'تم رفع الخلفية الموسمية' : 'Background uploaded');
+                        }
+                      }}
+                    />
+                  </label>
+                  {seasonSettings.customBgUrl && (
+                    <button
+                      type="button"
+                      onClick={() => void updateSeasonSettings({ customBgUrl: '' })}
+                      className="skeuo-btn skeuo-btn-parchment px-3 py-2"
+                    >
+                      {lang === 'ar' ? 'إزالة الخلفية' : 'Clear BG'}
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {/* Teams Manager */}
+            <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4 text-xs">
+              <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084] flex items-center gap-2">
+                <Users className="w-5 h-5" />
+                <span>{lang === 'ar' ? 'إدارة الفرق' : 'Teams Management'}</span>
+              </h2>
+
+              {isSuperAdmin && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newTeamName.trim() || !supabase) return;
+                    await supabase.from('teams').insert({
+                      id: `team-${Date.now()}`,
+                      name_ar: newTeamName.trim(),
+                      name_en: newTeamName.trim(),
+                    });
+                    setNewTeamName('');
+                    await loadAdminData();
+                    showToast(lang === 'ar' ? 'تم إنشاء الفريق' : 'Team created');
+                  }}
+                  className="flex gap-2"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={newTeamName}
+                    onChange={(e) => setNewTeamName(e.target.value)}
+                    placeholder={lang === 'ar' ? 'اسم الفريق الجديد...' : 'New team name...'}
+                    className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none font-bold"
+                  />
+                  <button type="submit" className="skeuo-btn skeuo-btn-maroon px-4 py-2">
+                    <Plus className="w-3.5 h-3.5 text-[#FAE084]" />
+                    <span>{lang === 'ar' ? 'إضافة' : 'Add'}</span>
+                  </button>
+                </form>
+              )}
+
+              <div className="space-y-2 max-h-52 overflow-y-auto">
+                {teams.map((tm) => (
+                  <div key={tm.id} className="skeuo-inset rounded-xl p-2.5 flex items-center justify-between">
+                    <span className="font-black">{lang === 'ar' ? tm.nameAr : tm.nameEn}</span>
+                    {isSuperAdmin && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!supabase) return;
+                          await supabase.from('teams').delete().eq('id', tm.id);
+                          await loadAdminData();
+                        }}
+                        className="text-rose-600 hover:opacity-80"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          {/* Members & Roles */}
+          <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4 text-xs">
+            <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
+              {lang === 'ar' ? `الأعضاء والأدوار (${members.length})` : `Members & Roles (${members.length})`}
+            </h2>
+
+            <div className="space-y-2 max-h-96 overflow-y-auto">
+              {members.map((m) => (
+                <div
+                  key={m.id}
+                  className="skeuo-inset rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div>
+                    <div className="font-black text-sm">{m.fullName || m.email}</div>
+                    <div className="opacity-75" dir="ltr">
+                      {m.email}
+                    </div>
+                  </div>
+
+                  <select
+                    disabled={!isSuperAdmin}
+                    value={m.role}
+                    onChange={async (e) => {
+                      if (!supabase) return;
+                      const nextRole = e.target.value as AppRole;
+                      await supabase
+                        .from('user_roles')
+                        .upsert({ user_id: m.id, role: nextRole }, { onConflict: 'user_id' });
+                      await loadAdminData();
+                      showToast(lang === 'ar' ? 'تم تحديث الدور' : 'Role updated');
+                    }}
+                    className="rounded-xl bg-white/70 dark:bg-black/30 px-3 py-1.5 font-black outline-none"
+                  >
+                    <option value="member">member</option>
+                    <option value="admin">admin</option>
+                    <option value="super_admin">super_admin</option>
+                  </select>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </section>
-      </>
+          </section>
+        </>
       )}
 
       {adminTab === 'spiritual' && (
@@ -622,249 +621,249 @@ export const AdminPage: React.FC = () => {
       )}
 
       {adminTab === 'operations' && (
-      <>
-      {/* Phase 4: Attendance, Follow-Up, Tasks & Private Admin Notes */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
-        <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
-              {lang === 'ar' ? 'الحضور (QR / يدوي) والتصدير' : 'Attendance & CSV Export'}
-            </h2>
-            <button
-              type="button"
-              onClick={() =>
-                attendanceService.exportCsv(
-                  'members-attendance.csv',
-                  ['Name', 'Email', 'Role', 'Present'],
-                  members.map((m) => [
-                    m.fullName,
-                    m.email,
-                    m.role,
-                    records.some((r) => r.userId === m.id) ? 'Yes' : 'No',
-                  ])
-                )
-              }
-              className="skeuo-btn skeuo-btn-gold px-3 py-1.5 text-[11px]"
-            >
-              {lang === 'ar' ? 'تصدير CSV' : 'Export CSV'}
-            </button>
-          </div>
-
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!newSessionTitle.trim()) return;
-              await attendanceService.createSession(
-                newSessionTitle,
-                new Date().toISOString().slice(0, 10)
-              );
-              setNewSessionTitle('');
-              await loadAdminData();
-              showToast(lang === 'ar' ? 'تم إنشاء جلسة الحضور' : 'Session created');
-            }}
-            className="flex gap-2"
-          >
-            <input
-              type="text"
-              required
-              value={newSessionTitle}
-              onChange={(e) => setNewSessionTitle(e.target.value)}
-              placeholder={lang === 'ar' ? 'اسم الاجتماع / الجلسة...' : 'Session title...'}
-              className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none font-bold"
-            />
-            <button type="submit" className="skeuo-btn skeuo-btn-maroon px-4 py-2">
-              {lang === 'ar' ? 'جلسة جديدة' : 'New Session'}
-            </button>
-          </form>
-
-          {sessions.length > 0 && (
-            <select
-              value={activeSessionId}
-              onChange={async (e) => {
-                setActiveSessionId(e.target.value);
-                setRecords(await attendanceService.getRecords(e.target.value));
-              }}
-              className="w-full skeuo-inset rounded-xl px-3 py-2 font-bold outline-none"
-            >
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.titleAr} ({s.sessionDate}) — QR: {s.qrCodeToken}
-                </option>
-              ))}
-            </select>
-          )}
-
-          <div className="space-y-1.5 max-h-48 overflow-y-auto">
-            {members.map((m) => {
-              const present = records.some((r) => r.userId === m.id);
-              return (
-                <div key={m.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
-                  <span className="font-bold">{m.fullName || m.email}</span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={!activeSessionId || present}
-                      onClick={async () => {
-                        await attendanceService.markAttendance(activeSessionId, m.id, 'manual');
-                        await loadAdminData();
-                      }}
-                      className={`skeuo-btn px-2.5 py-1 text-[10px] ${
-                        present ? 'bg-emerald-700 text-white' : 'skeuo-btn-gold'
-                      }`}
-                    >
-                      {present ? '✓ حاضر' : 'تسجيل حضور'}
-                    </button>
-                    {!present && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await attendanceService.createFollowUp(m.id, 'غياب عن الاجتماع');
-                          await loadAdminData();
-                          showToast(lang === 'ar' ? 'تمت إضافته للافتقاد' : 'Added to follow-up');
-                        }}
-                        className="skeuo-btn skeuo-btn-parchment px-2 py-1 text-[10px]"
-                      >
-                        افتقاد
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4">
-          <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
-            {lang === 'ar' ? 'الافتقاد، مهام الخدام، والملاحظات الخاصة' : 'Follow-Up, Tasks & Notes'}
-          </h2>
-
-          <div className="space-y-1.5 max-h-28 overflow-y-auto">
-            {followUps.map((f) => (
-              <div key={f.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
-                <span className="font-bold">{f.reason}</span>
-                <select
-                  value={f.status}
-                  onChange={async (e) => {
-                    await attendanceService.updateFollowUpStatus(
-                      f.id,
-                      e.target.value as FollowUpTask['status']
-                    );
-                    await loadAdminData();
-                  }}
-                  className="rounded bg-white/70 dark:bg-black/30 px-2 py-0.5 font-bold"
-                >
-                  <option value="open">open</option>
-                  <option value="contacted">contacted</option>
-                  <option value="resolved">resolved</option>
-                </select>
-              </div>
-            ))}
-          </div>
-
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              await eventsService.addAdminTask(newTaskTitle);
-              setNewTaskTitle('');
-              await loadAdminData();
-            }}
-            className="flex gap-2"
-          >
-            <input
-              type="text"
-              value={newTaskTitle}
-              onChange={(e) => setNewTaskTitle(e.target.value)}
-              placeholder={lang === 'ar' ? 'مهمة جديدة للخدام...' : 'New admin task...'}
-              className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none"
-            />
-            <button type="submit" className="skeuo-btn skeuo-btn-gold px-3 py-2">
-              {lang === 'ar' ? 'إضافة مهمة' : 'Add Task'}
-            </button>
-          </form>
-
-          <div className="space-y-1 max-h-24 overflow-y-auto">
-            {adminTasks.map((t) => (
-              <div key={t.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
-                <span className="font-bold">{t.title}</span>
+        <>
+          {/* Phase 4: Attendance, Follow-Up, Tasks & Private Admin Notes */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+            <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
+                  {lang === 'ar' ? 'الحضور (QR / يدوي) والتصدير' : 'Attendance & CSV Export'}
+                </h2>
                 <button
                   type="button"
-                  onClick={async () => {
-                    await eventsService.updateAdminTask(t.id, t.status === 'done' ? 'todo' : 'done');
-                    await loadAdminData();
-                  }}
-                  className="skeuo-btn skeuo-btn-parchment px-2 py-0.5 text-[10px]"
+                  onClick={() =>
+                    attendanceService.exportCsv(
+                      'members-attendance.csv',
+                      ['Name', 'Email', 'Role', 'Present'],
+                      members.map((m) => [
+                        m.fullName,
+                        m.email,
+                        m.role,
+                        records.some((r) => r.userId === m.id) ? 'Yes' : 'No',
+                      ])
+                    )
+                  }
+                  className="skeuo-btn skeuo-btn-gold px-3 py-1.5 text-[11px]"
                 >
-                  {t.status}
+                  {lang === 'ar' ? 'تصدير CSV' : 'Export CSV'}
                 </button>
               </div>
-            ))}
-          </div>
 
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!authProfile) return;
-              await eventsService.addAdminNote(authProfile.id, newNoteText);
-              setNewNoteText('');
-              await loadAdminData();
-            }}
-            className="flex gap-2"
-          >
-            <input
-              type="text"
-              value={newNoteText}
-              onChange={(e) => setNewNoteText(e.target.value)}
-              placeholder={lang === 'ar' ? 'ملاحظة إدارية خاصة...' : 'Private admin note...'}
-              className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none"
-            />
-            <button type="submit" className="skeuo-btn skeuo-btn-maroon px-3 py-2">
-              {lang === 'ar' ? 'حفظ' : 'Save'}
-            </button>
-          </form>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newSessionTitle.trim()) return;
+                  await attendanceService.createSession(
+                    newSessionTitle,
+                    new Date().toISOString().slice(0, 10)
+                  );
+                  setNewSessionTitle('');
+                  await loadAdminData();
+                  showToast(lang === 'ar' ? 'تم إنشاء جلسة الحضور' : 'Session created');
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  type="text"
+                  required
+                  value={newSessionTitle}
+                  onChange={(e) => setNewSessionTitle(e.target.value)}
+                  placeholder={lang === 'ar' ? 'اسم الاجتماع / الجلسة...' : 'Session title...'}
+                  className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none font-bold"
+                />
+                <button type="submit" className="skeuo-btn skeuo-btn-maroon px-4 py-2">
+                  {lang === 'ar' ? 'جلسة جديدة' : 'New Session'}
+                </button>
+              </form>
 
-          <div className="space-y-1 max-h-24 overflow-y-auto">
-            {adminNotes.map((n) => (
-              <div key={n.id} className="skeuo-inset rounded-xl p-2 font-bold">
-                🔒 {n.noteText}
+              {sessions.length > 0 && (
+                <select
+                  value={activeSessionId}
+                  onChange={async (e) => {
+                    setActiveSessionId(e.target.value);
+                    setRecords(await attendanceService.getRecords(e.target.value));
+                  }}
+                  className="w-full skeuo-inset rounded-xl px-3 py-2 font-bold outline-none"
+                >
+                  {sessions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.titleAr} ({s.sessionDate}) — QR: {s.qrCodeToken}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                {members.map((m) => {
+                  const present = records.some((r) => r.userId === m.id);
+                  return (
+                    <div key={m.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
+                      <span className="font-bold">{m.fullName || m.email}</span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={!activeSessionId || present}
+                          onClick={async () => {
+                            await attendanceService.markAttendance(activeSessionId, m.id, 'manual');
+                            await loadAdminData();
+                          }}
+                          className={`skeuo-btn px-2.5 py-1 text-[10px] ${present ? 'bg-emerald-700 text-white' : 'skeuo-btn-gold'
+                            }`}
+                        >
+                          {present ? '✓ حاضر' : 'تسجيل حضور'}
+                        </button>
+                        {!present && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await attendanceService.createFollowUp(m.id, 'غياب عن الاجتماع');
+                              await loadAdminData();
+                              showToast(lang === 'ar' ? 'تمت إضافته للافتقاد' : 'Added to follow-up');
+                            }}
+                            className="skeuo-btn skeuo-btn-parchment px-2 py-1 text-[10px]"
+                          >
+                            افتقاد
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            ))}
-          </div>
+            </section>
 
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!newEventTitle.trim()) return;
-              await eventsService.createEvent({
-                titleAr: newEventTitle,
-                descriptionAr: newEventTitle,
-                eventDate: new Date(Date.now() + 7 * 86400000).toISOString(),
-                location: newEventLoc,
-                capacity: 100,
-              });
-              setNewEventTitle('');
-              setNewEventLoc('');
-              await loadAdminData();
-              showToast(lang === 'ar' ? 'تمت إضافة الفعالية' : 'Event created');
-            }}
-            className="flex gap-2 pt-2 border-t border-[#C9B596]/40"
-          >
-            <input type="text" required value={newEventTitle} onChange={(e) => setNewEventTitle(e.target.value)} placeholder={lang === 'ar' ? 'فعالية جديدة...' : 'New event...'} className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none" />
-            <input type="text" value={newEventLoc} onChange={(e) => setNewEventLoc(e.target.value)} placeholder={lang === 'ar' ? 'المكان...' : 'Location...'} className="w-28 skeuo-inset rounded-xl px-2 py-2 outline-none" />
-            <button type="submit" className="skeuo-btn skeuo-btn-gold px-3 py-2">{lang === 'ar' ? 'إضافة' : 'Add'}</button>
-          </form>
-          <div className="space-y-1 max-h-20 overflow-y-auto">
-            {eventsList.map((ev) => (
-              <div key={ev.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
-                <span className="font-bold">{ev.titleAr}</span>
-                <button type="button" onClick={async () => { await supabase?.from('events').delete().eq('id', ev.id); await loadAdminData(); }} className="text-rose-600"><Trash2 className="w-3.5 h-3.5" /></button>
+            <section className="skeuo-parchment skeuo-stitched rounded-3xl p-5 space-y-4">
+              <h2 className="text-base font-black text-[#5C162E] dark:text-[#FAE084]">
+                {lang === 'ar' ? 'الافتقاد، مهام الخدام، والملاحظات الخاصة' : 'Follow-Up, Tasks & Notes'}
+              </h2>
+
+              <div className="space-y-1.5 max-h-28 overflow-y-auto">
+                {followUps.map((f) => (
+                  <div key={f.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
+                    <span className="font-bold">{f.reason}</span>
+                    <select
+                      value={f.status}
+                      onChange={async (e) => {
+                        await attendanceService.updateFollowUpStatus(
+                          f.id,
+                          e.target.value as FollowUpTask['status']
+                        );
+                        await loadAdminData();
+                      }}
+                      className="rounded bg-white/70 dark:bg-black/30 px-2 py-0.5 font-bold"
+                    >
+                      <option value="open">open</option>
+                      <option value="contacted">contacted</option>
+                      <option value="resolved">resolved</option>
+                    </select>
+                  </div>
+                ))}
               </div>
-            ))}
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await eventsService.addAdminTask(newTaskTitle);
+                  setNewTaskTitle('');
+                  await loadAdminData();
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  type="text"
+                  value={newTaskTitle}
+                  onChange={(e) => setNewTaskTitle(e.target.value)}
+                  placeholder={lang === 'ar' ? 'مهمة جديدة للخدام...' : 'New admin task...'}
+                  className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none"
+                />
+                <button type="submit" className="skeuo-btn skeuo-btn-gold px-3 py-2">
+                  {lang === 'ar' ? 'إضافة مهمة' : 'Add Task'}
+                </button>
+              </form>
+
+              <div className="space-y-1 max-h-24 overflow-y-auto">
+                {adminTasks.map((t) => (
+                  <div key={t.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
+                    <span className="font-bold">{t.title}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await eventsService.updateAdminTask(t.id, t.status === 'done' ? 'todo' : 'done');
+                        await loadAdminData();
+                      }}
+                      className="skeuo-btn skeuo-btn-parchment px-2 py-0.5 text-[10px]"
+                    >
+                      {t.status}
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!authProfile) return;
+                  await eventsService.addAdminNote(authProfile.id, newNoteText);
+                  setNewNoteText('');
+                  await loadAdminData();
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  type="text"
+                  value={newNoteText}
+                  onChange={(e) => setNewNoteText(e.target.value)}
+                  placeholder={lang === 'ar' ? 'ملاحظة إدارية خاصة...' : 'Private admin note...'}
+                  className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none"
+                />
+                <button type="submit" className="skeuo-btn skeuo-btn-maroon px-3 py-2">
+                  {lang === 'ar' ? 'حفظ' : 'Save'}
+                </button>
+              </form>
+
+              <div className="space-y-1 max-h-24 overflow-y-auto">
+                {adminNotes.map((n) => (
+                  <div key={n.id} className="skeuo-inset rounded-xl p-2 font-bold">
+                    🔒 {n.noteText}
+                  </div>
+                ))}
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newEventTitle.trim()) return;
+                  await eventsService.createEvent({
+                    titleAr: newEventTitle,
+                    descriptionAr: newEventTitle,
+                    eventDate: new Date(Date.now() + 7 * 86400000).toISOString(),
+                    location: newEventLoc,
+                    capacity: 100,
+                  });
+                  setNewEventTitle('');
+                  setNewEventLoc('');
+                  await loadAdminData();
+                  showToast(lang === 'ar' ? 'تمت إضافة الفعالية' : 'Event created');
+                }}
+                className="flex gap-2 pt-2 border-t border-[#C9B596]/40"
+              >
+                <input type="text" required value={newEventTitle} onChange={(e) => setNewEventTitle(e.target.value)} placeholder={lang === 'ar' ? 'فعالية جديدة...' : 'New event...'} className="flex-1 skeuo-inset rounded-xl px-3 py-2 outline-none" />
+                <input type="text" value={newEventLoc} onChange={(e) => setNewEventLoc(e.target.value)} placeholder={lang === 'ar' ? 'المكان...' : 'Location...'} className="w-28 skeuo-inset rounded-xl px-2 py-2 outline-none" />
+                <button type="submit" className="skeuo-btn skeuo-btn-gold px-3 py-2">{lang === 'ar' ? 'إضافة' : 'Add'}</button>
+              </form>
+              <div className="space-y-1 max-h-20 overflow-y-auto">
+                {eventsList.map((ev) => (
+                  <div key={ev.id} className="skeuo-inset rounded-xl p-2 flex items-center justify-between">
+                    <span className="font-bold">{ev.titleAr}</span>
+                    <button type="button" onClick={async () => { await supabase?.from('events').delete().eq('id', ev.id); await loadAdminData(); }} className="text-rose-600"><Trash2 className="w-3.5 h-3.5" /></button>
+                  </div>
+                ))}
+              </div>
+            </section>
           </div>
-        </section>
-      </div>
+      <AdminTafsirPanel />
       </>
       )}
-    </main>
+    </main >
   );
 };

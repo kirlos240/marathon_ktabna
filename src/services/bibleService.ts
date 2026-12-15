@@ -9,7 +9,17 @@ export interface BibleBook {
   nameAr: string;
   nameEn: string;
   chaptersCount: number;
-  tafsirUrl?: string;
+}
+
+export interface BibleTafsir {
+  id: string;
+  bookId: string;
+  chapterNumber: number;
+  verseNumber: number | null;
+  title: string;
+  contentAr: string;
+  contentEn: string;
+  sourceName: string;
 }
 
 export interface BibleVerse {
@@ -57,7 +67,6 @@ export const bibleService = {
       nameAr: r.name_ar,
       nameEn: r.name_en,
       chaptersCount: r.chapters_count,
-      tafsirUrl: r.tafsir_url || undefined,
     }));
   },
 
@@ -211,5 +220,52 @@ export const bibleService = {
       relatedVerses: r.related_verses,
       isCharacterOfWeek: Boolean(r.is_character_of_week),
     }));
+  },
+
+  async getTafsir(bookId: string, chapterNumber: number): Promise<BibleTafsir[]> {
+    if (!isSupabaseConfigured || !supabase) return [];
+    const { data } = await supabase
+      .from('bible_tafsir')
+      .select('*')
+      .eq('book_id', bookId)
+      .eq('chapter_number', chapterNumber)
+      .order('verse_number', { ascending: true, nullsFirst: true });
+    return (data || []).map((r: any) => ({
+      id: r.id,
+      bookId: r.book_id,
+      chapterNumber: r.chapter_number,
+      verseNumber: r.verse_number,
+      title: r.title || '',
+      contentAr: r.content_ar || '',
+      contentEn: r.content_en || '',
+      sourceName: r.source_name || 'تفسير عيلة درس الكتاب',
+    }));
+  },
+
+  async upsertTafsir(payload: Omit<BibleTafsir, 'id'> & { id?: string }): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) return;
+    const row = {
+      book_id: payload.bookId,
+      chapter_number: payload.chapterNumber,
+      verse_number: payload.verseNumber,
+      title: payload.title,
+      content_ar: payload.contentAr,
+      content_en: payload.contentEn,
+      source_name: payload.sourceName || 'تفسير عيلة درس الكتاب',
+      updated_at: new Date().toISOString(),
+    };
+    if (payload.id) {
+      const { error } = await supabase.from('bible_tafsir').update(row).eq('id', payload.id);
+      if (error) throw error;
+    } else {
+      const { error } = await supabase.from('bible_tafsir').insert(row);
+      if (error) throw error;
+    }
+  },
+
+  async deleteTafsir(id: string): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) return;
+    const { error } = await supabase.from('bible_tafsir').delete().eq('id', id);
+    if (error) throw error;
   },
 };

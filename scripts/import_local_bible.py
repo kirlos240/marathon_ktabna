@@ -6,8 +6,11 @@ Supports Windows Microsoft Word COM (pywin32) or LibreOffice (soffice) / antiwor
 import os
 import re
 import glob
+import json
 import tempfile
 import subprocess
+import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import List, Dict, Tuple, Optional
 
@@ -19,7 +22,9 @@ except ImportError:
 
 from supabase import create_client, Client
 
-BIBLE_DATA_DIR = Path(__file__).resolve().parent.parent / "bible data"
+BIBLE_DATA_DIR = Path(__file__).resolve().parent.parent / "bible_docx"
+if not BIBLE_DATA_DIR.exists():
+    BIBLE_DATA_DIR = Path(__file__).resolve().parent.parent / "bible data"
 
 # Mapping for common Arabic book names if not parsed from title
 ARABIC_NAMES = {
@@ -57,6 +62,18 @@ def read_url_files(folder: Path) -> Dict[str, str]:
 
 
 def extract_text_from_doc(doc_path: Path) -> str:
+    if doc_path.suffix.lower() == ".docx":
+        with zipfile.ZipFile(doc_path) as zf:
+            xml_content = zf.read("word/document.xml")
+        tree = ET.fromstring(xml_content)
+        ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+        paragraphs = []
+        for p in tree.findall(".//w:p", ns):
+            texts = [t.text for t in p.findall(".//w:t", ns) if t.text]
+            if texts:
+                paragraphs.append("".join(texts))
+        return "\n".join(paragraphs)
+
     # 1. Try Windows Word COM (pywin32)
     try:
         import win32com.client  # type: ignore
@@ -93,25 +110,36 @@ def extract_text_from_doc(doc_path: Path) -> str:
         raise RuntimeError(f"Could not extract text from {doc_path.name}. Install pywin32, LibreOffice, or antiword.") from e
 
 
+def strip_tashkeel(s: str) -> str:
+    return re.sub(r"[\u064B-\u065F\u0670]", "", s)
+
+
 def parse_chapters_and_verses(text: str) -> List[Tuple[int, int, str]]:
     verses: List[Tuple[int, int, str]] = []
-    current_chapter = 1
+    current_chapter = 0
     lines = [ln.strip() for ln in text.replace("\r", "\n").split("\n") if ln.strip()]
 
-    chapter_re = re.compile(r"^(?:الأصحاح|الإصحاح|أصحاح|إصحاح|Chapter)\s+(\d+)", re.IGNORECASE)
-    verse_re = re.compile(r"^(\d+)[\s\.\-:]+(.+)$")
+    chapter_re = re.compile(r"^(?:ال)?[أاإ]صحاح\b|^(?:Chapter|Psalm)\s+\d+", re.IGNORECASE)
+    verse_splitter = re.compile(r"(?:^|\s)(\d+)\s*([^\d]+?)(?=\s*\d+|$)")
 
     for line in lines:
-        cm = chapter_re.match(line)
-        if cm:
-            current_chapter = int(cm.group(1))
+        clean_line = strip_tashkeel(line)
+        if chapter_re.match(clean_line):
+            num_m = re.search(r"(\d+)", clean_line)
+            if num_m:
+                current_chapter = int(num_m.group(1))
+            else:
+                current_chapter += 1
             continue
-        vm = verse_re.match(line)
-        if vm:
-            v_num = int(vm.group(1))
-            v_text = vm.group(2).strip()
-            if v_text:
-                verses.append((current_chapter, v_num, v_text))
+
+        matches = verse_splitter.findall(line)
+        if matches:
+            ch = current_chapter if current_chapter > 0 else 1
+            for v_num_str, v_text in matches:
+                v_num = int(v_num_str)
+                v_text = v_text.strip()
+                if v_text and 1 <= v_num <= 200:
+                    verses.append((ch, v_num, v_text))
 
     return verses
 
@@ -129,8 +157,12 @@ def main():
     external_links = read_url_files(BIBLE_DATA_DIR)
     print(f"Found {len(external_links)} .url reference links.")
 
-    doc_files = sorted(glob.glob(str(BIBLE_DATA_DIR / "*.doc")))
-    print(f"Found {len(doc_files)} .doc files in {BIBLE_DATA_DIR}")
+    doc_files = sorted(glob.glob(str(BIBLE_DATA_DIR / "*.docx")))
+    if not doc_files:
+        doc_files = sorted(glob.glob(str(BIBLE_DATA_DIR / "*.doc")))
+    print(f"Found {len(doc_files)} files in {BIBLE_DATA_DIR}")
+
+    export_data = {"books": [], "verses": []}
 
     for idx, filepath in enumerate(doc_files, start=1):
         path = Path(filepath)
@@ -144,14 +176,13 @@ def main():
         name_ar = ARABIC_NAMES.get(name_en_slug, name_en)
         testament = "OT" if book_order <= 46 else "NT"
         book_id = name_en_slug.lower()
-        tafsir_url = f"https://st-takla.org/pub_Bible-Interpretations/Holy-Bible-Tafsir-01-Old-Testament/index.html" if testament == "OT" else "https://st-takla.org/pub_Bible-Interpretations/Holy-Bible-Tafsir-02-New-Testament/index.html"
 
         print(f"[{idx}/{len(doc_files)}] Processing {path.name} ({name_ar} / {name_en})...")
         text = extract_text_from_doc(path)
         parsed_verses = parse_chapters_and_verses(text)
         chapters_count = max((c for c, _, _ in parsed_verses), default=1)
 
-        supabase.table("bible_books").upsert({
+        book_record = {
             "id": book_id,
             "slug": book_id,
             "book_order": book_order,
@@ -160,19 +191,27 @@ def main():
             "name_ar": name_ar,
             "name_en": name_en,
             "chapters_count": chapters_count,
-            "tafsir_url": tafsir_url,
-        }).execute()
+        }
+        export_data["books"].append(book_record)
+        supabase.table("bible_books").upsert(book_record).execute()
+
+        # Deduplicate by (chapter, verse_number) to avoid Postgres ON CONFLICT error
+        deduped = {}
+        for ch, v_num, v_text in parsed_verses:
+            deduped[(ch, v_num)] = v_text
 
         # Batch upsert verses (chunks of 500)
         batch = []
-        for ch, v_num, v_text in parsed_verses:
-            batch.append({
+        for (ch, v_num), v_text in deduped.items():
+            v_rec = {
                 "book_id": book_id,
                 "chapter": ch,
                 "verse_number": v_num,
                 "text_ar": v_text,
                 "text_en": "",
-            })
+            }
+            export_data["verses"].append(v_rec)
+            batch.append(v_rec)
             if len(batch) >= 500:
                 supabase.table("bible_verses").upsert(batch, on_conflict="book_id,chapter,verse_number").execute()
                 batch.clear()
@@ -181,6 +220,9 @@ def main():
 
         print(f"   -> Uploaded {len(parsed_verses)} verses across {chapters_count} chapters.")
 
+    out_json = Path(__file__).resolve().parent / "bible_export.json"
+    out_json.write_text(json.dumps(export_data, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Exported JSON to {out_json}")
     print("Bible import completed successfully!")
 
 
