@@ -13,6 +13,9 @@ import { GamesPage } from './pages/GamesPage';
 import { HomePage } from './pages/HomePage';
 import { LessonsPage } from './pages/LessonsPage';
 import { LibraryPage } from './pages/LibraryPage';
+import { MarathonPage } from './pages/MarathonPage';
+import { ProfilePage } from './pages/ProfilePage';
+import { RewardsPage } from './pages/RewardsPage';
 
 function DeveloperFooter() {
   return (
@@ -54,6 +57,9 @@ export function App() {
                 <Route path="/games" element={<GamesPage />} />
                 <Route path="/chat" element={<ChatPage />} />
                 <Route path="/events" element={<EventsPage />} />
+                <Route path="/marathon" element={<MarathonPage />} />
+                <Route path="/rewards" element={<RewardsPage />} />
+                <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/admin" element={<AdminPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>

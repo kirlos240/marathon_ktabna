@@ -2,11 +2,14 @@ import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 
 export interface BibleBook {
   id: string;
+  slug?: string;
   testament: 'OT' | 'NT';
+  isDeuterocanonical?: boolean;
   bookOrder: number;
   nameAr: string;
   nameEn: string;
   chaptersCount: number;
+  tafsirUrl?: string;
 }
 
 export interface BibleVerse {
@@ -47,11 +50,14 @@ export const bibleService = {
       .order('book_order', { ascending: true });
     return (data || []).map((r) => ({
       id: r.id,
+      slug: r.slug,
       testament: r.testament,
+      isDeuterocanonical: Boolean(r.is_deuterocanonical),
       bookOrder: r.book_order,
       nameAr: r.name_ar,
       nameEn: r.name_en,
       chaptersCount: r.chapters_count,
+      tafsirUrl: r.tafsir_url || undefined,
     }));
   },
 

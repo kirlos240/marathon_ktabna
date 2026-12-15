@@ -75,9 +75,8 @@ export const BiblePage: React.FC = () => {
         <button
           type="button"
           onClick={() => setTab('reader')}
-          className={`py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 cursor-pointer ${
-            tab === 'reader' ? 'skeuo-btn-maroon text-white' : 'text-[#5A3E35] dark:text-[#D7C3AE]'
-          }`}
+          className={`py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 cursor-pointer ${tab === 'reader' ? 'skeuo-btn-maroon text-white' : 'text-[#5A3E35] dark:text-[#D7C3AE]'
+            }`}
         >
           <BookOpen className="w-4 h-4" />
           <span>{lang === 'ar' ? 'قارئ الكتاب المقدس' : 'Bible Reader'}</span>
@@ -85,9 +84,8 @@ export const BiblePage: React.FC = () => {
         <button
           type="button"
           onClick={() => setTab('characters')}
-          className={`py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 cursor-pointer ${
-            tab === 'characters' ? 'skeuo-btn-maroon text-white' : 'text-[#5A3E35] dark:text-[#D7C3AE]'
-          }`}
+          className={`py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 cursor-pointer ${tab === 'characters' ? 'skeuo-btn-maroon text-white' : 'text-[#5A3E35] dark:text-[#D7C3AE]'
+            }`}
         >
           <Users className="w-4 h-4" />
           <span>{lang === 'ar' ? 'الشخصيات الكتابية' : 'Bible Characters'}</span>
@@ -103,11 +101,29 @@ export const BiblePage: React.FC = () => {
                 onChange={(e) => setBookId(e.target.value)}
                 className="skeuo-inset rounded-xl px-3 py-2 text-xs font-black outline-none"
               >
-                {books.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {lang === 'ar' ? b.nameAr : b.nameEn}
-                  </option>
-                ))}
+                <optgroup label={lang === 'ar' ? 'العهد القديم' : 'Old Testament'}>
+                  {books.filter((b) => b.testament === 'OT' && !b.isDeuterocanonical).map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {lang === 'ar' ? b.nameAr : b.nameEn}
+                    </option>
+                  ))}
+                </optgroup>
+                {books.some((b) => b.isDeuterocanonical) && (
+                  <optgroup label={lang === 'ar' ? 'الأسفار القانونية الثانية' : 'Deuterocanonical'}>
+                    {books.filter((b) => b.isDeuterocanonical).map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {lang === 'ar' ? b.nameAr : b.nameEn}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label={lang === 'ar' ? 'العهد الجديد' : 'New Testament'}>
+                  {books.filter((b) => b.testament === 'NT').map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {lang === 'ar' ? b.nameAr : b.nameEn}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
               <input
                 type="number"
@@ -119,7 +135,39 @@ export const BiblePage: React.FC = () => {
               />
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <a
+                href={activeBook?.tafsirUrl || 'https://st-takla.org/pub_Bible-Interpretations/Holy-Bible-Tafsir-01-Old-Testament/index.html'}
+                target="_blank"
+                rel="noreferrer"
+                className="skeuo-btn skeuo-btn-parchment px-2.5 py-1.5 text-[11px] font-bold"
+              >
+                {lang === 'ar' ? 'تفسير السفر' : 'Tafsir'}
+              </a>
+              <a
+                href="https://st-takla.org/Full-Free-Coptic-Books/FreeCopticBooks-002-Holy-Arabic-Bible-Dictionary/00_index.html"
+                target="_blank"
+                rel="noreferrer"
+                className="skeuo-btn skeuo-btn-parchment px-2.5 py-1.5 text-[11px] font-bold"
+              >
+                {lang === 'ar' ? 'قاموس الكتاب' : 'Dictionary'}
+              </a>
+              <a
+                href="https://st-takla.org/Gallery/Bible-Illustrations.html"
+                target="_blank"
+                rel="noreferrer"
+                className="skeuo-btn skeuo-btn-parchment px-2.5 py-1.5 text-[11px] font-bold"
+              >
+                {lang === 'ar' ? 'صور الكتاب' : 'Images'}
+              </a>
+              <a
+                href="https://st-takla.org/FAQ-Questions-VS-Answers/01-Questions-Related-to-The-Holy-Bible/00-index.html"
+                target="_blank"
+                rel="noreferrer"
+                className="skeuo-btn skeuo-btn-parchment px-2.5 py-1.5 text-[11px] font-bold"
+              >
+                {lang === 'ar' ? 'أسئلة' : 'FAQ'}
+              </a>
               <button
                 type="button"
                 onClick={() => setFontSize((f) => Math.max(15, f - 2))}
@@ -152,9 +200,8 @@ export const BiblePage: React.FC = () => {
                 return (
                   <div
                     key={v.id}
-                    className={`rounded-2xl p-4 space-y-2 transition-all ${
-                      isHl ? 'bg-[#F2D56F]/30 ring-2 ring-[#D4AF37]' : 'skeuo-inset'
-                    }`}
+                    className={`rounded-2xl p-4 space-y-2 transition-all ${isHl ? 'bg-[#F2D56F]/30 ring-2 ring-[#D4AF37]' : 'skeuo-inset'
+                      }`}
                   >
                     <div className="flex items-start gap-3">
                       <span className="w-7 h-7 rounded-full skeuo-wax-seal text-[#FAE084] text-xs font-black flex items-center justify-center shrink-0 mt-1">
@@ -175,9 +222,8 @@ export const BiblePage: React.FC = () => {
                           await bibleService.toggleHighlight(authUid, bookId, chapter, v.verseNumber, isHl);
                           await loadChapterData(authUid, bookId, chapter);
                         }}
-                        className={`skeuo-btn px-2.5 py-1 text-[11px] ${
-                          isHl ? 'skeuo-btn-gold' : 'skeuo-btn-parchment'
-                        }`}
+                        className={`skeuo-btn px-2.5 py-1 text-[11px] ${isHl ? 'skeuo-btn-gold' : 'skeuo-btn-parchment'
+                          }`}
                       >
                         <Highlighter className="w-3 h-3" />
                         <span>{lang === 'ar' ? 'تظليل' : 'Highlight'}</span>
@@ -189,9 +235,8 @@ export const BiblePage: React.FC = () => {
                           await bibleService.toggleBookmark(authUid, bookId, chapter, v.verseNumber, isBm);
                           await loadChapterData(authUid, bookId, chapter);
                         }}
-                        className={`skeuo-btn px-2.5 py-1 text-[11px] ${
-                          isBm ? 'skeuo-btn-maroon text-white' : 'skeuo-btn-parchment'
-                        }`}
+                        className={`skeuo-btn px-2.5 py-1 text-[11px] ${isBm ? 'skeuo-btn-maroon text-white' : 'skeuo-btn-parchment'
+                          }`}
                       >
                         <Bookmark className="w-3 h-3" />
                         <span>{lang === 'ar' ? 'إشارة' : 'Bookmark'}</span>
@@ -256,11 +301,10 @@ export const BiblePage: React.FC = () => {
           {characters.map((ch) => (
             <div
               key={ch.id}
-              className={`rounded-3xl p-5 space-y-2.5 ${
-                ch.isCharacterOfWeek
-                  ? 'skeuo-maroon-panel skeuo-stitched ring-2 ring-[#D4AF37]'
-                  : 'skeuo-parchment skeuo-stitched'
-              }`}
+              className={`rounded-3xl p-5 space-y-2.5 ${ch.isCharacterOfWeek
+                ? 'skeuo-maroon-panel skeuo-stitched ring-2 ring-[#D4AF37]'
+                : 'skeuo-parchment skeuo-stitched'
+                }`}
             >
               {ch.isCharacterOfWeek && (
                 <span className="skeuo-brass px-3 py-0.5 rounded-full text-[10px] font-black inline-flex items-center gap-1">
@@ -269,9 +313,8 @@ export const BiblePage: React.FC = () => {
                 </span>
               )}
               <h3
-                className={`text-lg font-black ${
-                  ch.isCharacterOfWeek ? 'text-[#FAE084]' : 'text-[#5C162E] dark:text-[#FAE084]'
-                }`}
+                className={`text-lg font-black ${ch.isCharacterOfWeek ? 'text-[#FAE084]' : 'text-[#5C162E] dark:text-[#FAE084]'
+                  }`}
               >
                 {lang === 'ar' ? ch.nameAr : ch.nameEn}
               </h3>

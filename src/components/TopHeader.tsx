@@ -6,6 +6,7 @@ import {
   Eye,
   FolderOpen,
   Gamepad2,
+  Gift,
   GraduationCap,
   Home,
   LogIn,
@@ -14,6 +15,8 @@ import {
   Moon,
   Shield,
   Sun,
+  Trophy,
+  User,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { useSeason } from '../contexts/SeasonContext';
@@ -33,6 +36,9 @@ export const TopHeader: React.FC = () => {
     { to: '/games', labelAr: 'الألعاب', labelEn: 'Games', icon: Gamepad2 },
     { to: '/chat', labelAr: 'الدردشة', labelEn: 'Chat', icon: MessageCircle },
     { to: '/events', labelAr: 'الفعاليات', labelEn: 'Events', icon: Calendar },
+    { to: '/marathon', labelAr: 'الماراثون', labelEn: 'Marathon', icon: Trophy },
+    { to: '/rewards', labelAr: 'المكافآت', labelEn: 'Rewards', icon: Gift },
+    { to: '/profile', labelAr: 'حسابي', labelEn: 'Profile', icon: User },
     { to: '/admin', labelAr: 'الإدارة', labelEn: 'Admin', icon: Shield },
   ];
 
