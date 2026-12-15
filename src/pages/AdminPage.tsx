@@ -13,6 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import { AdminTafsirPanel } from '../components/AdminTafsirPanel';
+import { BibleBook, bibleService } from '../services/bibleService';
 import { useApp } from '../contexts/AppContext';
 import { SeasonalTheme, useSeason } from '../contexts/SeasonContext';
 import { supabase } from '../lib/supabaseClient';
@@ -50,7 +51,13 @@ export const AdminPage: React.FC = () => {
   const [ptsAmount, setPtsAmount] = useState(10);
   const [ptsReason, setPtsReason] = useState('');
 
-  // Content (Devotionals, Lessons)
+  // Content (Devotionals, Lessons, Daily Assigned Reading)
+  const [bibleBooks, setBibleBooks] = useState<BibleBook[]>([]);
+  const [assignedBookId, setAssignedBookId] = useState('genesis');
+  const [assignedChapter, setAssignedChapter] = useState(1);
+  const [assignedNote, setAssignedNote] = useState('');
+  const [notifTitle, setNotifTitle] = useState('');
+  const [notifBody, setNotifBody] = useState('');
   const [devTitleAr, setDevTitleAr] = useState('');
   const [devVerseRef, setDevVerseRef] = useState('');
   const [devBodyAr, setDevBodyAr] = useState('');
@@ -97,7 +104,7 @@ export const AdminPage: React.FC = () => {
   const loadAll = async () => {
     if (!supabase || !isAdmin) return;
     try {
-      const [an, logs, profs, tms, sess, evs, rws, rds, stg] = await Promise.all([
+      const [an, logs, profs, tms, sess, evs, rws, rds, stg, bks, asg] = await Promise.all([
         phase5Service.getAdminAnalytics(),
         supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(15),
         supabase.from('profiles').select('*, user_roles(role)').order('created_at', { ascending: false }).limit(50),
@@ -107,7 +114,15 @@ export const AdminPage: React.FC = () => {
         phase5Service.getRewards(false),
         phase5Service.getRedemptionRequests(),
         supabase.from('app_settings').select('*').eq('id', 'default').maybeSingle(),
+        bibleService.getBooks(),
+        bibleService.getAssignedReading(),
       ]);
+      setBibleBooks(bks);
+      if (asg.bookId) {
+        setAssignedBookId(asg.bookId);
+        setAssignedChapter(asg.chapterNumber);
+        setAssignedNote(asg.note);
+      }
       setStats(an);
       setAuditLogs(logs.data || []);
       setMembers(profs.data || []);
@@ -189,9 +204,8 @@ export const AdminPage: React.FC = () => {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
-                active ? 'bg-[#5C162E] text-white shadow' : 'bg-white/80 dark:bg-white/5 text-[#4A3525] dark:text-[#FAF6F0] border border-[#D4AF37]/25'
-              }`}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${active ? 'bg-[#5C162E] text-white shadow' : 'bg-white/80 dark:bg-white/5 text-[#4A3525] dark:text-[#FAF6F0] border border-[#D4AF37]/25'
+                }`}
             >
               <Icon className="w-4 h-4" />
               <span>{isAr ? t.ar : t.en}</span>
@@ -215,6 +229,24 @@ export const AdminPage: React.FC = () => {
                 <p className="text-xs font-bold text-[#4A3525]/70 dark:text-[#FAF6F0]/70">{c.label}</p>
               </div>
             ))}
+          </div>
+
+          <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3 text-xs">
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إرسال إشعار جماعي لجميع الأعضاء' : 'Broadcast Notification'}</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!notifTitle.trim()) return;
+                await supabase?.from('notifications').insert({ user_id: null, title_ar: notifTitle, title_en: notifTitle, body_ar: notifBody, body_en: notifBody });
+                setNotifTitle(''); setNotifBody('');
+                notify(isAr ? 'تم إرسال الإشعار للجميع' : 'Notification sent');
+              }}
+              className="grid grid-cols-1 md:grid-cols-3 gap-2"
+            >
+              <input required value={notifTitle} onChange={(e) => setNotifTitle(e.target.value)} placeholder={isAr ? 'عنوان الإشعار...' : 'Title...'} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <input value={notifBody} onChange={(e) => setNotifBody(e.target.value)} placeholder={isAr ? 'نص الرسالة...' : 'Message...'} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#5C162E] text-white font-bold">{isAr ? 'إرسال للجميع' : 'Send All'}</button>
+            </form>
           </div>
 
           <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3">
@@ -262,7 +294,25 @@ export const AdminPage: React.FC = () => {
           </div>
 
           <div className="space-y-6">
-            <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3">
+            <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3 text-xs">
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إرسال إشعار جماعي لجميع الأعضاء' : 'Broadcast Notification'}</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!notifTitle.trim()) return;
+                await supabase?.from('notifications').insert({ user_id: null, title_ar: notifTitle, title_en: notifTitle, body_ar: notifBody, body_en: notifBody });
+                setNotifTitle(''); setNotifBody('');
+                notify(isAr ? 'تم إرسال الإشعار للجميع' : 'Notification sent');
+              }}
+              className="grid grid-cols-1 md:grid-cols-3 gap-2"
+            >
+              <input required value={notifTitle} onChange={(e) => setNotifTitle(e.target.value)} placeholder={isAr ? 'عنوان الإشعار...' : 'Title...'} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <input value={notifBody} onChange={(e) => setNotifBody(e.target.value)} placeholder={isAr ? 'نص الرسالة...' : 'Message...'} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#5C162E] text-white font-bold">{isAr ? 'إرسال للجميع' : 'Send All'}</button>
+            </form>
+          </div>
+
+          <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3">
               <h2 className="font-bold text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إدارة الفرق' : 'Teams'}</h2>
               <form
                 onSubmit={async (e) => {
@@ -289,7 +339,25 @@ export const AdminPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3">
+            <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3 text-xs">
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إرسال إشعار جماعي لجميع الأعضاء' : 'Broadcast Notification'}</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!notifTitle.trim()) return;
+                await supabase?.from('notifications').insert({ user_id: null, title_ar: notifTitle, title_en: notifTitle, body_ar: notifBody, body_en: notifBody });
+                setNotifTitle(''); setNotifBody('');
+                notify(isAr ? 'تم إرسال الإشعار للجميع' : 'Notification sent');
+              }}
+              className="grid grid-cols-1 md:grid-cols-3 gap-2"
+            >
+              <input required value={notifTitle} onChange={(e) => setNotifTitle(e.target.value)} placeholder={isAr ? 'عنوان الإشعار...' : 'Title...'} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <input value={notifBody} onChange={(e) => setNotifBody(e.target.value)} placeholder={isAr ? 'نص الرسالة...' : 'Message...'} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#5C162E] text-white font-bold">{isAr ? 'إرسال للجميع' : 'Send All'}</button>
+            </form>
+          </div>
+
+          <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3">
               <h2 className="font-bold text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'تعديل رصيد النقاط' : 'Adjust Member Points'}</h2>
               <form
                 onSubmit={async (e) => {
@@ -320,6 +388,29 @@ export const AdminPage: React.FC = () => {
 
       {tab === 'content' && (
         <div className="space-y-6">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await bibleService.setAssignedReading(assignedBookId, assignedChapter, assignedNote);
+              notify(isAr ? 'تم تحديد قراءة اليوم للجميع بنجاح' : 'Daily reading updated for all members');
+            }}
+            className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3 text-xs"
+          >
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">
+              {isAr ? 'تحديد قراءة اليوم للجميع (الإصحاح المقرر)' : 'Assign Daily Reading Chapter'}
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+              <select value={assignedBookId} onChange={(e) => setAssignedBookId(e.target.value)} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30 font-bold">
+                {bibleBooks.map((b) => (
+                  <option key={b.id} value={b.id}>{isAr ? b.nameAr : b.nameEn}</option>
+                ))}
+              </select>
+              <input type="number" min={1} value={assignedChapter} onChange={(e) => setAssignedChapter(Math.max(1, Number(e.target.value) || 1))} placeholder={isAr ? 'رقم الإصحاح' : 'Chapter #'} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30 font-bold" />
+              <input value={assignedNote} onChange={(e) => setAssignedNote(e.target.value)} placeholder={isAr ? 'رسالة تشجيعية اختيارية...' : 'Optional note...'} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#5C162E] text-white font-bold">{isAr ? 'حفظ وتعميم للجميع' : 'Save & Assign'}</button>
+            </div>
+          </form>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <form
               onSubmit={async (e) => {
@@ -415,6 +506,24 @@ export const AdminPage: React.FC = () => {
 
       {tab === 'interactive' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+          <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3 text-xs">
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إرسال إشعار جماعي لجميع الأعضاء' : 'Broadcast Notification'}</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!notifTitle.trim()) return;
+                await supabase?.from('notifications').insert({ user_id: null, title_ar: notifTitle, title_en: notifTitle, body_ar: notifBody, body_en: notifBody });
+                setNotifTitle(''); setNotifBody('');
+                notify(isAr ? 'تم إرسال الإشعار للجميع' : 'Notification sent');
+              }}
+              className="grid grid-cols-1 md:grid-cols-3 gap-2"
+            >
+              <input required value={notifTitle} onChange={(e) => setNotifTitle(e.target.value)} placeholder={isAr ? 'عنوان الإشعار...' : 'Title...'} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <input value={notifBody} onChange={(e) => setNotifBody(e.target.value)} placeholder={isAr ? 'نص الرسالة...' : 'Message...'} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#5C162E] text-white font-bold">{isAr ? 'إرسال للجميع' : 'Send All'}</button>
+            </form>
+          </div>
+
           <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3">
             <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إضافة موسم ماراثون' : 'Create Marathon Season'}</h2>
             <form
@@ -468,6 +577,24 @@ export const AdminPage: React.FC = () => {
             </div>
           </div>
 
+          <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3 text-xs">
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إرسال إشعار جماعي لجميع الأعضاء' : 'Broadcast Notification'}</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!notifTitle.trim()) return;
+                await supabase?.from('notifications').insert({ user_id: null, title_ar: notifTitle, title_en: notifTitle, body_ar: notifBody, body_en: notifBody });
+                setNotifTitle(''); setNotifBody('');
+                notify(isAr ? 'تم إرسال الإشعار للجميع' : 'Notification sent');
+              }}
+              className="grid grid-cols-1 md:grid-cols-3 gap-2"
+            >
+              <input required value={notifTitle} onChange={(e) => setNotifTitle(e.target.value)} placeholder={isAr ? 'عنوان الإشعار...' : 'Title...'} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <input value={notifBody} onChange={(e) => setNotifBody(e.target.value)} placeholder={isAr ? 'نص الرسالة...' : 'Message...'} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#5C162E] text-white font-bold">{isAr ? 'إرسال للجميع' : 'Send All'}</button>
+            </form>
+          </div>
+
           <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3">
             <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'طلبات استبدال النقاط' : 'Redemption Requests'}</h2>
             <div className="space-y-2 max-h-80 overflow-y-auto">
@@ -492,6 +619,24 @@ export const AdminPage: React.FC = () => {
 
       {tab === 'settings' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
+          <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3 text-xs">
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إرسال إشعار جماعي لجميع الأعضاء' : 'Broadcast Notification'}</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!notifTitle.trim()) return;
+                await supabase?.from('notifications').insert({ user_id: null, title_ar: notifTitle, title_en: notifTitle, body_ar: notifBody, body_en: notifBody });
+                setNotifTitle(''); setNotifBody('');
+                notify(isAr ? 'تم إرسال الإشعار للجميع' : 'Notification sent');
+              }}
+              className="grid grid-cols-1 md:grid-cols-3 gap-2"
+            >
+              <input required value={notifTitle} onChange={(e) => setNotifTitle(e.target.value)} placeholder={isAr ? 'عنوان الإشعار...' : 'Title...'} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <input value={notifBody} onChange={(e) => setNotifBody(e.target.value)} placeholder={isAr ? 'نص الرسالة...' : 'Message...'} className="px-3 py-2 rounded-xl border border-[#D4AF37]/30" />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#5C162E] text-white font-bold">{isAr ? 'إرسال للجميع' : 'Send All'}</button>
+            </form>
+          </div>
+
           <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3">
             <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'الأجواء الموسمية والخلفية' : 'Seasonal Atmosphere'}</h2>
             <select

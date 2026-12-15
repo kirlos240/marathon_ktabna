@@ -44,6 +44,12 @@ export const BiblePage: React.FC = () => {
 
   const [characters, setCharacters] = useState<BibleCharacter[]>([]);
   const [tafsirs, setTafsirs] = useState<BibleTafsir[]>([]);
+  const [assigned, setAssigned] = useState<{ bookId: string | null; chapterNumber: number; note: string }>({
+    bookId: null,
+    chapterNumber: 1,
+    note: '',
+  });
+  const [readingDone, setReadingDone] = useState(false);
 
   useEffect(() => {
     void supabase?.auth.getUser().then(({ data }) => {
@@ -51,6 +57,13 @@ export const BiblePage: React.FC = () => {
     });
     void bibleService.getBooks().then(setBooks);
     void bibleService.getCharacters().then(setCharacters);
+    void bibleService.getAssignedReading().then((res) => {
+      setAssigned(res);
+      if (!searchParams.get('book') && res.bookId) {
+        setBookId(res.bookId);
+        setChapter(res.chapterNumber || 1);
+      }
+    });
   }, []);
 
   const loadChapterData = async (uid: string, bId: string, ch: number) => {
@@ -97,6 +110,45 @@ export const BiblePage: React.FC = () => {
           <span>{lang === 'ar' ? 'الشخصيات الكتابية' : 'Bible Characters'}</span>
         </button>
       </div>
+
+      {assigned.bookId && (
+        <div className="rounded-2xl p-4 bg-gradient-to-r from-[#5C162E] to-[#3B0C1C] text-white flex flex-wrap items-center justify-between gap-3 shadow">
+          <div className="space-y-0.5">
+            <p className="text-xs font-black text-[#FAE084]">
+              {lang === 'ar' ? 'قراءة اليوم المقررة من العيلة' : "Today's Family Assigned Reading"}
+            </p>
+            <p className="text-xs text-white/85">
+              {books.find((b) => b.id === assigned.bookId)?.[lang === 'ar' ? 'nameAr' : 'nameEn'] || assigned.bookId} {assigned.chapterNumber}
+              {assigned.note ? ` — ${assigned.note}` : ''}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {(bookId !== assigned.bookId || chapter !== assigned.chapterNumber) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBookId(assigned.bookId!);
+                  setChapter(assigned.chapterNumber);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-white/15 text-xs font-bold hover:bg-white/25"
+              >
+                {lang === 'ar' ? 'انتقال للقراءة' : 'Go to Reading'}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!authUid || readingDone}
+              onClick={async () => {
+                await bibleService.completeAssignedReading(authUid);
+                setReadingDone(true);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-[#D4AF37] text-[#2D1B15] text-xs font-black disabled:opacity-60"
+            >
+              {readingDone ? (lang === 'ar' ? 'تم التسجيل ✓' : 'Completed ✓') : (lang === 'ar' ? 'أتممت القراءة' : 'Mark Completed')}
+            </button>
+          </div>
+        </div>
+      )}
 
       {tab === 'reader' ? (
         <section className="skeuo-parchment skeuo-stitched rounded-[2rem] p-4 sm:p-7 space-y-5">

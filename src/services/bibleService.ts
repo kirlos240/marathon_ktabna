@@ -268,4 +268,60 @@ export const bibleService = {
     const { error } = await supabase.from('bible_tafsir').delete().eq('id', id);
     if (error) throw error;
   },
+
+  async getAssignedReading(): Promise<{
+    bookId: string | null;
+    chapterNumber: number;
+    note: string;
+    date: string | null;
+  }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { bookId: null, chapterNumber: 1, note: '', date: null };
+    }
+    const { data } = await supabase
+      .from('app_settings')
+      .select('assigned_book_id, assigned_chapter_number, assigned_note, assigned_date')
+      .eq('id', 'default')
+      .maybeSingle();
+    return {
+      bookId: data?.assigned_book_id || null,
+      chapterNumber: data?.assigned_chapter_number || 1,
+      note: data?.assigned_note || '',
+      date: data?.assigned_date || null,
+    };
+  },
+
+  async setAssignedReading(bookId: string, chapterNumber: number, note = ''): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) return;
+    const { error } = await supabase
+      .from('app_settings')
+      .update({
+        assigned_book_id: bookId,
+        assigned_chapter_number: chapterNumber,
+        assigned_note: note,
+        assigned_date: new Date().toISOString().slice(0, 10),
+      })
+      .eq('id', 'default');
+    if (error) throw error;
+  },
+
+  async completeAssignedReading(userId: string): Promise<void> {
+    if (!isSupabaseConfigured || !supabase || !userId) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const { data: existing } = await supabase
+      .from('user_streaks')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle();
+    const current = existing?.last_activity_date === today ? existing.current_streak : (existing?.current_streak || 0) + 1;
+    const longest = Math.max(current, existing?.longest_streak || 0);
+    await supabase.from('user_streaks').upsert({
+      user_id: userId,
+      current_streak: current,
+      longest_streak: longest,
+      freeze_count: existing?.freeze_count ?? 1,
+      last_activity_date: today,
+      updated_at: new Date().toISOString(),
+    });
+  },
 };
