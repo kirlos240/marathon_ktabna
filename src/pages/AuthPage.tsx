@@ -248,10 +248,24 @@ export const AuthPage: React.FC = () => {
             </label>
             <div className="flex items-center gap-3">
               {photoPreview && (
-                <img src={photoPreview} alt="Preview" className="w-16 h-16 rounded-full object-cover border-2 border-[#D4AF37]" />
+                <img src={photoPreview} alt="Preview" className="w-16 h-16 rounded-full object-cover border-2 border-[#D4AF37] shrink-0" />
               )}
-              <label className="flex-1 px-3 py-2.5 rounded-xl border border-dashed border-[#D4AF37] text-center cursor-pointer font-bold hover:bg-[#D4AF37]/10">
-                <span>{photoFile ? photoFile.name : (isAr ? 'اختر صورة شخصية...' : 'Choose photo...')}</span>
+              <label className="flex-1 min-h-[44px] flex flex-col items-center justify-center px-3 py-2 rounded-xl border border-dashed border-[#D4AF37] text-center cursor-pointer font-bold hover:bg-[#D4AF37]/10 touch-manipulation">
+                {photoFile ? (
+                  <>
+                    <span className="text-emerald-700 dark:text-emerald-300 text-xs">
+                      {isAr ? 'تم اختيار الصورة بنجاح' : 'Photo selected successfully'}
+                    </span>
+                    <span className="text-[11px] opacity-75 underline mt-0.5">
+                      {isAr ? 'تغيير الصورة' : 'Change Photo'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span>{isAr ? 'اختيار صورة شخصية' : 'Choose Personal Photo'}</span>
+                    <span className="text-[10px] opacity-65 font-normal" dir="ltr">JPG / PNG / WebP</span>
+                  </>
+                )}
                 <input type="file" accept="image/*" onChange={handlePhotoChange} className="hidden" />
               </label>
             </div>

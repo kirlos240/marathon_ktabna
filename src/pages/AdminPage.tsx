@@ -45,6 +45,8 @@ export const AdminPage: React.FC = () => {
   const [members, setMembers] = useState<any[]>([]);
   const [memberCodes, setMemberCodes] = useState<Record<string, string>>({});
   const [memberFilter, setMemberFilter] = useState<'all' | 'pending'>('all');
+  const [inviteModal, setInviteModal] = useState<{ name: string; phone: string; link: string } | null>(null);
+  const [pendingInvites, setPendingInvites] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
   const [newTeamNameAr, setNewTeamNameAr] = useState('');
   const [newTeamNameEn, setNewTeamNameEn] = useState('');
@@ -106,10 +108,10 @@ export const AdminPage: React.FC = () => {
   const loadAll = async () => {
     if (!supabase || !isAdmin) return;
     try {
-      const [an, logs, profs, tms, sess, evs, rws, rds, stg, bks, asg, codesRes] = await Promise.all([
+      const [an, logs, profs, tms, sess, evs, rws, rds, stg, bks, asg, codesRes, invRes, rolesRes] = await Promise.all([
         phase5Service.getAdminAnalytics(),
         supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(15),
-        supabase.from('profiles').select('*, user_roles(role)').order('created_at', { ascending: false }).limit(50),
+        supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(100),
         supabase.from('teams').select('*').order('name_ar'),
         supabase.from('attendance_sessions').select('*').order('session_date', { ascending: false }).limit(15),
         supabase.from('events').select('*').order('event_date', { ascending: false }).limit(15),
@@ -119,7 +121,22 @@ export const AdminPage: React.FC = () => {
         bibleService.getBooks(),
         bibleService.getAssignedReading(),
         supabase.rpc('admin_get_member_codes'),
+        supabase.from('admin_invites').select('id, member_id, expires_at, status, profiles(full_name)').eq('status', 'pending').order('created_at', { ascending: false }),
+        supabase.from('user_roles').select('user_id, role'),
       ]);
+      if (profs.error) {
+        console.error('Failed to load profiles:', profs.error);
+        notify(profs.error.message, true);
+      }
+      const roleMap: Record<string, string> = {};
+      for (const r of (rolesRes?.data || []) as any[]) {
+        roleMap[r.user_id] = r.role;
+      }
+      const mergedMembers = (profs.data || []).map((m: any) => ({
+        ...m,
+        role: roleMap[m.id] || roleMap[m.auth_user_id] || 'member',
+      }));
+      setPendingInvites((invRes?.data || []) as any[]);
       const codeMap: Record<string, string> = {};
       for (const row of (codesRes.data || []) as any[]) {
         codeMap[row.member_id] = row.access_code;
@@ -133,7 +150,7 @@ export const AdminPage: React.FC = () => {
       }
       setStats(an);
       setAuditLogs(logs.data || []);
-      setMembers(profs.data || []);
+      setMembers(mergedMembers);
       setTeams(tms.data || []);
       setSessions(sess.data || []);
       setEventsList(evs.data || []);
@@ -166,7 +183,64 @@ export const AdminPage: React.FC = () => {
         <Link to="/auth" className="inline-block px-5 py-2.5 rounded-xl bg-[#5C162E] text-white text-sm font-bold">
           {isAr ? 'تسجيل الدخول' : 'Sign In'}
         </Link>
-      </main>
+        {inviteModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="max-w-md w-full rounded-2xl bg-white dark:bg-[#241418] border border-[#D4AF37] p-5 space-y-3 text-xs">
+            <h3 className="font-black text-sm text-[#5C162E] dark:text-[#FAE084]">
+              {isAr ? `دعوة ترقية إلى أدمن — ${inviteModal.name}` : `Admin Invite — ${inviteModal.name}`}
+            </h3>
+            <input readOnly value={inviteModal.link} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/40 bg-black/5 dark:bg-black/30 font-mono text-[11px]" />
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(inviteModal.link);
+                  notify(isAr ? 'تم نسخ رابط الدعوة' : 'Invite link copied');
+                }}
+                className="px-3 py-2 rounded-xl bg-[#5C162E] text-white font-bold"
+              >
+                {isAr ? 'نسخ الرابط' : 'Copy Link'}
+              </button>
+              {inviteModal.phone && (
+                <a
+                  href={`https://wa.me/${inviteModal.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`مرحباً ${inviteModal.name}، تم ترقيتك لأدمن في منصة عيلة درس الكتاب. أكمل تفعيل حسابك من هنا: ${inviteModal.link}`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-2 rounded-xl bg-emerald-600 text-white font-bold"
+                >
+                  {isAr ? 'إرسال عبر واتساب' : 'Send WhatsApp'}
+                </a>
+              )}
+              <button type="button" onClick={() => setInviteModal(null)} className="px-3 py-2 rounded-xl border border-[#D4AF37]/40 font-bold ms-auto">
+                {isAr ? 'إغلاق' : 'Close'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingInvites.length > 0 && tab === 'members' && (
+        <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-4 space-y-2 text-xs">
+          <h3 className="font-bold text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'دعوات الترقية المعلقة' : 'Pending Admin Invites'}</h3>
+          {pendingInvites.map((inv) => (
+            <div key={inv.id} className="flex items-center justify-between p-2 rounded-xl bg-[#FAF6F0] dark:bg-black/20">
+              <span className="font-bold">{inv.profiles?.full_name || inv.member_id}</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  await supabase?.from('admin_invites').update({ status: 'revoked' }).eq('id', inv.id);
+                  notify(isAr ? 'تم إلغاء الدعوة' : 'Invite revoked');
+                  await loadAll();
+                }}
+                className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold text-[11px]"
+              >
+                {isAr ? 'إلغاء الدعوة' : 'Revoke'}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </main>
     );
   }
 
@@ -175,7 +249,64 @@ export const AdminPage: React.FC = () => {
       <main className="max-w-xl mx-auto px-4 py-16 text-center space-y-3">
         <Shield className="w-12 h-12 mx-auto text-rose-500" />
         <h1 className="text-xl font-bold">{isAr ? 'هذه الصفحة للإدارة فقط' : 'Admin Access Only'}</h1>
-      </main>
+        {inviteModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="max-w-md w-full rounded-2xl bg-white dark:bg-[#241418] border border-[#D4AF37] p-5 space-y-3 text-xs">
+            <h3 className="font-black text-sm text-[#5C162E] dark:text-[#FAE084]">
+              {isAr ? `دعوة ترقية إلى أدمن — ${inviteModal.name}` : `Admin Invite — ${inviteModal.name}`}
+            </h3>
+            <input readOnly value={inviteModal.link} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/40 bg-black/5 dark:bg-black/30 font-mono text-[11px]" />
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(inviteModal.link);
+                  notify(isAr ? 'تم نسخ رابط الدعوة' : 'Invite link copied');
+                }}
+                className="px-3 py-2 rounded-xl bg-[#5C162E] text-white font-bold"
+              >
+                {isAr ? 'نسخ الرابط' : 'Copy Link'}
+              </button>
+              {inviteModal.phone && (
+                <a
+                  href={`https://wa.me/${inviteModal.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`مرحباً ${inviteModal.name}، تم ترقيتك لأدمن في منصة عيلة درس الكتاب. أكمل تفعيل حسابك من هنا: ${inviteModal.link}`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-2 rounded-xl bg-emerald-600 text-white font-bold"
+                >
+                  {isAr ? 'إرسال عبر واتساب' : 'Send WhatsApp'}
+                </a>
+              )}
+              <button type="button" onClick={() => setInviteModal(null)} className="px-3 py-2 rounded-xl border border-[#D4AF37]/40 font-bold ms-auto">
+                {isAr ? 'إغلاق' : 'Close'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingInvites.length > 0 && tab === 'members' && (
+        <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-4 space-y-2 text-xs">
+          <h3 className="font-bold text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'دعوات الترقية المعلقة' : 'Pending Admin Invites'}</h3>
+          {pendingInvites.map((inv) => (
+            <div key={inv.id} className="flex items-center justify-between p-2 rounded-xl bg-[#FAF6F0] dark:bg-black/20">
+              <span className="font-bold">{inv.profiles?.full_name || inv.member_id}</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  await supabase?.from('admin_invites').update({ status: 'revoked' }).eq('id', inv.id);
+                  notify(isAr ? 'تم إلغاء الدعوة' : 'Invite revoked');
+                  await loadAll();
+                }}
+                className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold text-[11px]"
+              >
+                {isAr ? 'إلغاء الدعوة' : 'Revoke'}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </main>
     );
   }
 
@@ -330,6 +461,24 @@ export const AdminPage: React.FC = () => {
                     >
                       {isAr ? 'كود جديد' : 'Reset'}
                     </button>
+                    {m.approval_status === 'approved' && (m.role || 'member') === 'member' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const { data: tok, error } = await supabase!.rpc('admin_create_promotion_invite', { p_member_id: m.id });
+                          if (error || !tok) {
+                            notify(error?.message || 'Error', true);
+                            return;
+                          }
+                          const link = `${window.location.origin}/admin/complete-setup?token=${tok}`;
+                          setInviteModal({ name: m.full_name || '', phone: m.phone || '', link });
+                          await loadAll();
+                        }}
+                        className="px-2 py-1 rounded-lg bg-[#5C162E] text-white font-bold text-[11px]"
+                      >
+                        {isAr ? 'ترقية لأدمن' : 'Promote'}
+                      </button>
+                    )}
                     {m.approval_status !== 'approved' && (
                       <button
                         type="button"
@@ -357,7 +506,7 @@ export const AdminPage: React.FC = () => {
                       </button>
                     )}
                     <select
-                      value={m.user_roles?.[0]?.role || 'member'}
+                      value={m.role || 'member'}
                       onChange={async (e) => {
                         const role = e.target.value as AppRole;
                         await supabase?.from('user_roles').upsert({ user_id: m.id, role });
@@ -789,6 +938,63 @@ export const AdminPage: React.FC = () => {
             </div>
             <button type="submit" className="w-full py-2 rounded-xl bg-[#5C162E] text-white font-bold">{isAr ? 'حفظ الإعدادات' : 'Save Settings'}</button>
           </form>
+        </div>
+      )}
+      {inviteModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="max-w-md w-full rounded-2xl bg-white dark:bg-[#241418] border border-[#D4AF37] p-5 space-y-3 text-xs">
+            <h3 className="font-black text-sm text-[#5C162E] dark:text-[#FAE084]">
+              {isAr ? `دعوة ترقية إلى أدمن — ${inviteModal.name}` : `Admin Invite — ${inviteModal.name}`}
+            </h3>
+            <input readOnly value={inviteModal.link} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/40 bg-black/5 dark:bg-black/30 font-mono text-[11px]" />
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(inviteModal.link);
+                  notify(isAr ? 'تم نسخ رابط الدعوة' : 'Invite link copied');
+                }}
+                className="px-3 py-2 rounded-xl bg-[#5C162E] text-white font-bold"
+              >
+                {isAr ? 'نسخ الرابط' : 'Copy Link'}
+              </button>
+              {inviteModal.phone && (
+                <a
+                  href={`https://wa.me/${inviteModal.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`مرحباً ${inviteModal.name}، تم ترقيتك لأدمن في منصة عيلة درس الكتاب. أكمل تفعيل حسابك من هنا: ${inviteModal.link}`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-2 rounded-xl bg-emerald-600 text-white font-bold"
+                >
+                  {isAr ? 'إرسال عبر واتساب' : 'Send WhatsApp'}
+                </a>
+              )}
+              <button type="button" onClick={() => setInviteModal(null)} className="px-3 py-2 rounded-xl border border-[#D4AF37]/40 font-bold ms-auto">
+                {isAr ? 'إغلاق' : 'Close'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingInvites.length > 0 && tab === 'members' && (
+        <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-4 space-y-2 text-xs">
+          <h3 className="font-bold text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'دعوات الترقية المعلقة' : 'Pending Admin Invites'}</h3>
+          {pendingInvites.map((inv) => (
+            <div key={inv.id} className="flex items-center justify-between p-2 rounded-xl bg-[#FAF6F0] dark:bg-black/20">
+              <span className="font-bold">{inv.profiles?.full_name || inv.member_id}</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  await supabase?.from('admin_invites').update({ status: 'revoked' }).eq('id', inv.id);
+                  notify(isAr ? 'تم إلغاء الدعوة' : 'Invite revoked');
+                  await loadAll();
+                }}
+                className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold text-[11px]"
+              >
+                {isAr ? 'إلغاء الدعوة' : 'Revoke'}
+              </button>
+            </div>
+          ))}
         </div>
       )}
     </main>

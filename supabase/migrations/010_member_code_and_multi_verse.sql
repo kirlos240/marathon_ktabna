@@ -52,7 +52,7 @@ create or replace function public.login_or_register_member(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_phone text := regexp_replace(trim(coalesce(p_phone, '')), '[^0-9+]', '', 'g');
@@ -117,7 +117,7 @@ create or replace function public.login_member_by_code(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_cred record;
@@ -154,7 +154,7 @@ create or replace function public.admin_get_member_codes()
 returns table (member_id uuid, access_code text, updated_at timestamptz)
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   if not public.is_admin() then
@@ -175,7 +175,7 @@ create or replace function public.admin_reset_member_credentials(
 returns text
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_code text;

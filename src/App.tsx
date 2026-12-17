@@ -3,6 +3,7 @@ import { SeasonalAtmosphere } from './components/SeasonalAtmosphere';
 import { TopHeader } from './components/TopHeader';
 import { AppProvider } from './contexts/AppContext';
 import { SeasonProvider } from './contexts/SeasonContext';
+import { AdminCompleteSetupPage } from './pages/AdminCompleteSetupPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminPage } from './pages/AdminPage';
 import { AuthPage } from './pages/AuthPage';
@@ -62,6 +63,7 @@ export function App() {
                 <Route path="/rewards" element={<RewardsPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/admin/login" element={<AdminLoginPage />} />
+                <Route path="/admin/complete-setup" element={<AdminCompleteSetupPage />} />
                 <Route path="/admin" element={<AdminPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
