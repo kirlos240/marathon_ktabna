@@ -29,16 +29,41 @@ export const authService = {
   async fetchProfileAndRole(userId: string, fallbackEmail = ''): Promise<AuthProfile | null> {
     if (!isSupabaseConfigured || !supabase) return null;
 
-    const [profRes, roleRes] = await Promise.all([
-      supabase.from('profiles').select('id, full_name, email').eq('id', userId).maybeSingle(),
-      supabase.from('user_roles').select('role').eq('user_id', userId).maybeSingle(),
-    ]);
+    const { data: profByAuth } = await supabase
+      .from('profiles')
+      .select('id, full_name, email')
+      .or(`auth_user_id.eq.${userId},id.eq.${userId}`)
+      .limit(1)
+      .maybeSingle();
 
-    const role = (roleRes.data?.role as AppRole | undefined) || 'member';
+    let prof = profByAuth;
+    if (!prof && fallbackEmail) {
+      const { data: profByEmail } = await supabase
+        .from('profiles')
+        .select('id, full_name, email')
+        .ilike('email', fallbackEmail.trim())
+        .limit(1)
+        .maybeSingle();
+      prof = profByEmail;
+    }
+
+    const ids = Array.from(new Set([userId, prof?.id].filter(Boolean) as string[]));
+    const { data: roleRows } = await supabase
+      .from('user_roles')
+      .select('role')
+      .in('user_id', ids);
+
+    const roles = (roleRows || []).map((r: any) => r.role as AppRole);
+    const role: AppRole = roles.includes('super_admin')
+      ? 'super_admin'
+      : roles.includes('admin')
+      ? 'admin'
+      : 'member';
+
     return {
-      id: userId,
-      fullName: profRes.data?.full_name || fallbackEmail.split('@')[0] || 'Admin',
-      email: profRes.data?.email || fallbackEmail,
+      id: prof?.id || userId,
+      fullName: prof?.full_name || fallbackEmail.split('@')[0] || 'Admin',
+      email: prof?.email || fallbackEmail,
       role,
     };
   },

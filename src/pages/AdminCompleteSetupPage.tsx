@@ -70,6 +70,10 @@ export const AdminCompleteSetupPage: React.FC = () => {
         options: { data: { full_name: memberInfo?.fullName || '' } },
       });
       if (error) throw error;
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        setSubmitError(isAr ? 'هذا البريد الإلكتروني مسجل مسبقاً؛ يرجى استخدام بريد آخر.' : 'This email is already registered; please use another email.');
+        return;
+      }
       if (!data.session) {
         setSubmitError(isAr ? 'تم إنشاء الحساب، يرجى تأكيد البريد الإلكتروني ثم تسجيل الدخول' : 'Account created; please confirm email then sign in');
         return;
