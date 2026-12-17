@@ -518,6 +518,7 @@ export const AdminPage: React.FC = () => {
                         type="button"
                         onClick={async () => {
                           await supabase?.from('profiles').update({ approval_status: 'approved' }).eq('id', m.id);
+                          await supabase?.rpc('log_audit_event', { p_actor_id: authProfile.id, p_action: 'MEMBER_APPROVED', p_details: { member_id: m.id, name: m.full_name } });
                           notify(isAr ? 'تمت الموافقة على العضو' : 'Member approved');
                           await loadAll();
                         }}
@@ -531,6 +532,7 @@ export const AdminPage: React.FC = () => {
                         type="button"
                         onClick={async () => {
                           await supabase?.from('profiles').update({ approval_status: 'rejected' }).eq('id', m.id);
+                          await supabase?.rpc('log_audit_event', { p_actor_id: authProfile.id, p_action: 'MEMBER_REJECTED', p_details: { member_id: m.id, name: m.full_name } });
                           notify(isAr ? 'تم رفض العضو' : 'Member rejected');
                           await loadAll();
                         }}

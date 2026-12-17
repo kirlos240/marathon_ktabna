@@ -31,8 +31,8 @@ export const BiblePage: React.FC = () => {
   const [authUid, setAuthUid] = useState('');
 
   const [books, setBooks] = useState<BibleBook[]>([]);
-  const [bookId, setBookId] = useState(searchParams.get('book') || 'psa');
-  const [chapter, setChapter] = useState(Number(searchParams.get('chapter')) || 119);
+  const [bookId, setBookId] = useState(searchParams.get('book') || 'genesis');
+  const [chapter, setChapter] = useState(Number(searchParams.get('chapter')) || 1);
   useSessionReadTracker(currentMember?.id || authProfile?.id, `${bookId}:${chapter}`);
   const [verses, setVerses] = useState<BibleVerse[]>([]);
   const [fontSize, setFontSize] = useState(19);
