@@ -54,6 +54,8 @@ export const BiblePage: React.FC = () => {
   const [readingDone, setReadingDone] = useState(false);
   const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
   const [copiedMsg, setCopiedMsg] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const activeUid = currentMember?.id || authProfile?.id || authUid;
 
   useEffect(() => {
     void supabase?.auth.getUser().then(({ data }) => {
@@ -86,8 +88,8 @@ export const BiblePage: React.FC = () => {
   };
 
   useEffect(() => {
-    void loadChapterData(authUid, bookId, chapter);
-  }, [authUid, bookId, chapter]);
+    void loadChapterData(activeUid, bookId, chapter);
+  }, [activeUid, bookId, chapter]);
 
   const activeBook = books.find((b) => b.id === bookId);
   const refLabel = `${activeBook ? (lang === 'ar' ? activeBook.nameAr : activeBook.nameEn) : bookId} ${chapter}`;
@@ -399,9 +401,36 @@ export const BiblePage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
+                if (!activeUid) return;
+                for (const vNum of selectedVerses) {
+                  await bibleService.toggleHighlight(activeUid, bookId, chapter, vNum, highlights.includes(vNum));
+                }
+                await loadChapterData(activeUid, bookId, chapter);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-white/15 font-bold"
+            >
+              {lang === 'ar' ? 'تظليل' : 'Highlight'}
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!activeUid) return;
+                for (const vNum of selectedVerses) {
+                  await bibleService.toggleBookmark(activeUid, bookId, chapter, vNum, bookmarks.includes(vNum));
+                }
+                await loadChapterData(activeUid, bookId, chapter);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-white/15 font-bold"
+            >
+              {lang === 'ar' ? 'إشارة' : 'Bookmark'}
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
                 const nums = [...selectedVerses].sort((a, b) => a - b);
-                const rangeStr = nums.length === 1 ? `${nums[0]}` : `${nums[0]}–${nums[nums.length - 1]}`;
+                const isContiguous = nums.every((n, idx) => idx === 0 || n === nums[idx - 1] + 1);
+                const rangeStr = nums.length === 1 ? `${nums[0]}` : isContiguous ? `${nums[0]}-${nums[nums.length - 1]}` : nums.join('، ');
                 const combined = nums
                   .map((n) => {
                     const v = verses.find((x) => x.verseNumber === n);
@@ -409,13 +438,22 @@ export const BiblePage: React.FC = () => {
                   })
                   .filter(Boolean)
                   .join(' ');
-                void navigator.clipboard.writeText(`${combined}\n— ${refLabel}: ${rangeStr}`);
+                const shareText = `${combined}\n— ${refLabel}: ${rangeStr}`;
+                if (navigator.share) {
+                  try {
+                    await navigator.share({ title: `${refLabel}: ${rangeStr}`, text: shareText });
+                    return;
+                  } catch {
+                    // fallback to clipboard
+                  }
+                }
+                await navigator.clipboard.writeText(shareText);
                 setCopiedMsg(true);
                 setTimeout(() => setCopiedMsg(false), 2000);
               }}
               className="px-3 py-1.5 rounded-xl bg-[#D4AF37] text-[#2D1B15] font-black"
             >
-              {copiedMsg ? (lang === 'ar' ? 'تم النسخ ✓' : 'Copied ✓') : (lang === 'ar' ? 'نسخ بالشاهد' : 'Copy w/ Ref')}
+              {copiedMsg ? (lang === 'ar' ? 'تم النسخ ✓' : 'Copied ✓') : (lang === 'ar' ? 'مشاركة / نسخ' : 'Share / Copy')}
             </button>
             <button
               type="button"
