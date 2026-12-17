@@ -20,7 +20,7 @@ import { supabase } from '../lib/supabaseClient';
 import { AppRole } from '../services/authService';
 import { phase5Service, RedemptionRequest, RewardItem } from '../services/phase5Service';
 
-type AdminTab = 'overview' | 'members' | 'content' | 'attendance' | 'interactive' | 'settings';
+type AdminTab = 'overview' | 'members' | 'content' | 'attendance' | 'interactive' | 'reading' | 'audit' | 'settings';
 
 export const AdminPage: React.FC = () => {
   const { lang, authProfile } = useApp();
@@ -40,6 +40,13 @@ export const AdminPage: React.FC = () => {
   // Overview
   const [stats, setStats] = useState({ membersCount: 0, teamsCount: 0, eventsCount: 0, pendingRedemptions: 0, booksCount: 0 });
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+
+  // Reading Status & Super Admin Audit
+  const [readingDate, setReadingDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [readingSessionId, setReadingSessionId] = useState('genesis:1');
+  const [readingRows, setReadingRows] = useState<any[]>([]);
+  const [sysAuditRows, setSysAuditRows] = useState<any[]>([]);
+  const [sysAuditFilter, setSysAuditFilter] = useState('');
 
   // Members & Teams & Points
   const [members, setMembers] = useState<any[]>([]);
@@ -189,17 +196,29 @@ export const AdminPage: React.FC = () => {
             <h3 className="font-black text-sm text-[#5C162E] dark:text-[#FAE084]">
               {isAr ? `دعوة ترقية إلى أدمن — ${inviteModal.name}` : `Admin Invite — ${inviteModal.name}`}
             </h3>
-            <input readOnly value={inviteModal.link} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/40 bg-black/5 dark:bg-black/30 font-mono text-[11px]" />
+            <input readOnly dir="ltr" value={inviteModal.link} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/40 bg-black/5 dark:bg-black/30 font-mono text-[11px]" />
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  void navigator.clipboard.writeText(inviteModal.link);
-                  notify(isAr ? 'تم نسخ رابط الدعوة' : 'Invite link copied');
+                onClick={async () => {
+                  const msg = `مرحباً ${inviteModal.name}، تم ترقيتك لأدمن في منصة عيلة درس الكتاب. أكمل تفعيل حسابك من هنا: ${inviteModal.link}`;
+                  try {
+                    await navigator.clipboard.writeText(msg);
+                  } catch {
+                    const ta = document.createElement('textarea');
+                    ta.value = msg;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(ta);
+                  }
+                  notify(isAr ? 'تم نسخ رسالة الدعوة والرابط ✓' : 'Invite message & link copied ✓');
                 }}
                 className="px-3 py-2 rounded-xl bg-[#5C162E] text-white font-bold"
               >
-                {isAr ? 'نسخ الرابط' : 'Copy Link'}
+                {isAr ? 'نسخ رسالة الدعوة' : 'Copy Invite Message'}
               </button>
               {inviteModal.phone && (
                 <a
@@ -255,17 +274,29 @@ export const AdminPage: React.FC = () => {
             <h3 className="font-black text-sm text-[#5C162E] dark:text-[#FAE084]">
               {isAr ? `دعوة ترقية إلى أدمن — ${inviteModal.name}` : `Admin Invite — ${inviteModal.name}`}
             </h3>
-            <input readOnly value={inviteModal.link} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/40 bg-black/5 dark:bg-black/30 font-mono text-[11px]" />
+            <input readOnly dir="ltr" value={inviteModal.link} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/40 bg-black/5 dark:bg-black/30 font-mono text-[11px]" />
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  void navigator.clipboard.writeText(inviteModal.link);
-                  notify(isAr ? 'تم نسخ رابط الدعوة' : 'Invite link copied');
+                onClick={async () => {
+                  const msg = `مرحباً ${inviteModal.name}، تم ترقيتك لأدمن في منصة عيلة درس الكتاب. أكمل تفعيل حسابك من هنا: ${inviteModal.link}`;
+                  try {
+                    await navigator.clipboard.writeText(msg);
+                  } catch {
+                    const ta = document.createElement('textarea');
+                    ta.value = msg;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(ta);
+                  }
+                  notify(isAr ? 'تم نسخ رسالة الدعوة والرابط ✓' : 'Invite message & link copied ✓');
                 }}
                 className="px-3 py-2 rounded-xl bg-[#5C162E] text-white font-bold"
               >
-                {isAr ? 'نسخ الرابط' : 'Copy Link'}
+                {isAr ? 'نسخ رسالة الدعوة' : 'Copy Invite Message'}
               </button>
               {inviteModal.phone && (
                 <a
@@ -310,12 +341,15 @@ export const AdminPage: React.FC = () => {
     );
   }
 
+  const isSuperAdmin = authProfile?.role === 'super_admin';
   const tabs: { id: AdminTab; ar: string; en: string; icon: React.FC<any> }[] = [
     { id: 'overview', ar: 'نظرة عامة', en: 'Overview', icon: BarChart3 },
     { id: 'members', ar: 'الأعضاء والفرق', en: 'Members & Teams', icon: Users },
     { id: 'content', ar: 'المحتوى والتفاسير', en: 'Content & Tafsir', icon: BookOpen },
+    { id: 'reading', ar: 'متابعة القراءة', en: 'Reading Status', icon: BookOpen },
     { id: 'attendance', ar: 'الحضور والفعاليات', en: 'Attendance & Events', icon: CalendarCheck },
     { id: 'interactive', ar: 'الألعاب والمكافآت', en: 'Games & Rewards', icon: Gamepad2 },
+    ...(isSuperAdmin ? [{ id: 'audit' as AdminTab, ar: 'سجل النظام', en: 'System Audit', icon: Shield }] : []),
     { id: 'settings', ar: 'إعدادات المنصة', en: 'Site Settings', icon: Settings },
   ];
 
@@ -849,6 +883,135 @@ export const AdminPage: React.FC = () => {
         </div>
       )}
 
+      {tab === 'reading' && (
+        <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">
+              {isAr ? 'متابعة قراءة الأعضاء اليومية' : 'Daily Reading Status'}
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="date"
+                value={readingDate}
+                onChange={(e) => setReadingDate(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-[#D4AF37]/30"
+              />
+              <input
+                type="text"
+                value={readingSessionId}
+                onChange={(e) => setReadingSessionId(e.target.value)}
+                placeholder="genesis:1"
+                dir="ltr"
+                className="px-3 py-1.5 rounded-xl border border-[#D4AF37]/30"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  const { data, error } = await supabase!.rpc('admin_get_reading_status', {
+                    p_session_id: readingSessionId,
+                    p_date: readingDate,
+                  });
+                  if (error) notify(error.message, true);
+                  else setReadingRows(data || []);
+                }}
+                className="px-4 py-1.5 rounded-xl bg-[#5C162E] text-white font-bold"
+              >
+                {isAr ? 'عرض التقرير' : 'Load Report'}
+              </button>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-start">
+              <thead>
+                <tr className="border-b border-[#D4AF37]/25 text-[#5C162E] dark:text-[#D4AF37]">
+                  <th className="py-2 text-start">{isAr ? 'العضو' : 'Member'}</th>
+                  <th className="py-2 text-start">{isAr ? 'الحالة' : 'Status'}</th>
+                  <th className="py-2 text-start">{isAr ? 'مدة القراءة النشطة' : 'Active Duration'}</th>
+                  <th className="py-2 text-start">{isAr ? 'أول فتح' : 'First Opened'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#D4AF37]/15">
+                {readingRows.map((r) => (
+                  <tr key={r.user_id}>
+                    <td className="py-2 font-bold">{r.full_name}</td>
+                    <td className="py-2">
+                      <span className={`px-2 py-0.5 rounded-full font-bold ${r.has_read ? 'bg-emerald-500/15 text-emerald-700' : 'bg-rose-500/15 text-rose-700'}`}>
+                        {r.has_read ? (isAr ? 'قرأ' : 'Read') : (isAr ? 'لم يقرأ' : 'Unread')}
+                      </span>
+                    </td>
+                    <td className="py-2">{Math.floor((r.total_active_seconds || 0) / 60)}m {(r.total_active_seconds || 0) % 60}s</td>
+                    <td className="py-2">{r.first_opened_at ? new Date(r.first_opened_at).toLocaleTimeString() : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'audit' && isSuperAdmin && (
+        <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold text-sm text-[#5C162E] dark:text-[#D4AF37]">
+              {isAr ? 'سجل تدقيق النظام (Super Admin فقط)' : 'System Audit Logs (Super Admin Only)'}
+            </h2>
+            <div className="flex gap-2">
+              <select
+                value={sysAuditFilter}
+                onChange={(e) => setSysAuditFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-[#D4AF37]/30"
+              >
+                <option value="">{isAr ? 'كل الأحداث' : 'All Events'}</option>
+                <option value="SESSION_OPENED">SESSION_OPENED</option>
+                <option value="SESSION_RESUMED_NEW_DAY">SESSION_RESUMED_NEW_DAY</option>
+                <option value="SESSION_HIDDEN">SESSION_HIDDEN</option>
+                <option value="SESSION_CLOSED">SESSION_CLOSED</option>
+                <option value="LOGIN_SUCCESS">LOGIN_SUCCESS</option>
+                <option value="LOGIN_FAILED">LOGIN_FAILED</option>
+              </select>
+              <button
+                type="button"
+                onClick={async () => {
+                  const { data, error } = await supabase!.rpc('super_admin_get_audit_logs', {
+                    p_event_type: sysAuditFilter || null,
+                    p_session_id: null,
+                    p_limit: 50,
+                    p_offset: 0,
+                  });
+                  if (error) notify(error.message, true);
+                  else setSysAuditRows(data || []);
+                }}
+                className="px-4 py-1.5 rounded-xl bg-[#5C162E] text-white font-bold"
+              >
+                {isAr ? 'تحديث' : 'Refresh'}
+              </button>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-start">
+              <thead>
+                <tr className="border-b border-[#D4AF37]/25 text-[#5C162E] dark:text-[#D4AF37]">
+                  <th className="py-2 text-start">{isAr ? 'الحدث' : 'Event'}</th>
+                  <th className="py-2 text-start">{isAr ? 'المستخدم' : 'User'}</th>
+                  <th className="py-2 text-start">{isAr ? 'الجلسة' : 'Session'}</th>
+                  <th className="py-2 text-start">{isAr ? 'الوقت' : 'Time'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#D4AF37]/15">
+                {sysAuditRows.map((l) => (
+                  <tr key={l.id}>
+                    <td className="py-2 font-mono font-bold">{l.event_type}</td>
+                    <td className="py-2">{l.full_name}</td>
+                    <td className="py-2 font-mono">{l.session_id || '—'}</td>
+                    <td className="py-2">{new Date(l.created_at).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {tab === 'settings' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
           <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-3 text-xs">
@@ -946,17 +1109,29 @@ export const AdminPage: React.FC = () => {
             <h3 className="font-black text-sm text-[#5C162E] dark:text-[#FAE084]">
               {isAr ? `دعوة ترقية إلى أدمن — ${inviteModal.name}` : `Admin Invite — ${inviteModal.name}`}
             </h3>
-            <input readOnly value={inviteModal.link} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/40 bg-black/5 dark:bg-black/30 font-mono text-[11px]" />
+            <input readOnly dir="ltr" value={inviteModal.link} className="w-full px-3 py-2 rounded-xl border border-[#D4AF37]/40 bg-black/5 dark:bg-black/30 font-mono text-[11px]" />
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  void navigator.clipboard.writeText(inviteModal.link);
-                  notify(isAr ? 'تم نسخ رابط الدعوة' : 'Invite link copied');
+                onClick={async () => {
+                  const msg = `مرحباً ${inviteModal.name}، تم ترقيتك لأدمن في منصة عيلة درس الكتاب. أكمل تفعيل حسابك من هنا: ${inviteModal.link}`;
+                  try {
+                    await navigator.clipboard.writeText(msg);
+                  } catch {
+                    const ta = document.createElement('textarea');
+                    ta.value = msg;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(ta);
+                  }
+                  notify(isAr ? 'تم نسخ رسالة الدعوة والرابط ✓' : 'Invite message & link copied ✓');
                 }}
                 className="px-3 py-2 rounded-xl bg-[#5C162E] text-white font-bold"
               >
-                {isAr ? 'نسخ الرابط' : 'Copy Link'}
+                {isAr ? 'نسخ رسالة الدعوة' : 'Copy Invite Message'}
               </button>
               {inviteModal.phone && (
                 <a

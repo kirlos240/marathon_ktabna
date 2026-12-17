@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ShareCardModal } from '../components/ShareCardModal';
 import { useApp } from '../contexts/AppContext';
+import { useSessionReadTracker } from '../hooks/useSessionReadTracker';
 import { supabase } from '../lib/supabaseClient';
 import {
   BibleBook,
@@ -25,13 +26,14 @@ import {
 
 export const BiblePage: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const { lang } = useApp();
+  const { lang, currentMember, authProfile } = useApp();
   const [tab, setTab] = useState<'reader' | 'characters'>('reader');
   const [authUid, setAuthUid] = useState('');
 
   const [books, setBooks] = useState<BibleBook[]>([]);
   const [bookId, setBookId] = useState(searchParams.get('book') || 'psa');
   const [chapter, setChapter] = useState(Number(searchParams.get('chapter')) || 119);
+  useSessionReadTracker(currentMember?.id || authProfile?.id, `${bookId}:${chapter}`);
   const [verses, setVerses] = useState<BibleVerse[]>([]);
   const [fontSize, setFontSize] = useState(19);
 
