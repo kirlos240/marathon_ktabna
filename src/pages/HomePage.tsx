@@ -4,7 +4,8 @@ import { BookOpen, FolderOpen, GraduationCap, Heart, Sparkles, Sun } from 'lucid
 import { useApp } from '../contexts/AppContext';
 
 export const HomePage: React.FC = () => {
-  const { lang, authProfile } = useApp();
+  const { lang, authProfile, currentMember } = useApp();
+  const isLoggedIn = Boolean(authProfile || currentMember);
 
   const modules = [
     {
@@ -72,9 +73,20 @@ export const HomePage: React.FC = () => {
             <Heart className="w-4 h-4 text-[#FAE084]" />
             <span>{lang === 'ar' ? 'ابدأ تأمل اليوم' : 'Start Today’s Devotion'}</span>
           </Link>
-          {!authProfile && (
+          {!isLoggedIn ? (
             <Link to="/auth" className="skeuo-btn skeuo-btn-gold px-6 py-3 text-sm">
               <span>{lang === 'ar' ? 'تسجيل دخول / حساب جديد' : 'Sign In / Create Account'}</span>
+            </Link>
+          ) : (
+            <Link
+              to={authProfile?.role === 'admin' || authProfile?.role === 'super_admin' ? '/admin' : '/bible'}
+              className="skeuo-btn skeuo-btn-gold px-6 py-3 text-sm"
+            >
+              <span>
+                {authProfile?.role === 'admin' || authProfile?.role === 'super_admin'
+                  ? lang === 'ar' ? 'لوحة الإدارة' : 'Admin Dashboard'
+                  : lang === 'ar' ? 'متابعة قراءة الكتاب' : 'Continue Reading'}
+              </span>
             </Link>
           )}
         </div>
