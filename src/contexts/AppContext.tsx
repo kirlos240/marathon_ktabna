@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { AuthProfile, authService } from '../services/authService';
+import { AuthProfile, authService, MemberSession } from '../services/authService';
+
+const MEMBER_STORAGE_KEY = 'bsf_member_session_v1';
 
 export type Language = 'ar' | 'en';
 export type ThemeMode = 'light' | 'dark';
@@ -14,6 +16,10 @@ interface AppContextValue {
   authLoading: boolean;
   refreshAuth: () => Promise<void>;
   signOut: () => Promise<void>;
+  currentMember: MemberSession | null;
+  setCurrentMember: (m: MemberSession | null) => void;
+  refreshMember: () => Promise<void>;
+  signOutMember: () => void;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -27,6 +33,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
   const [authProfile, setAuthProfile] = useState<AuthProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [currentMember, setCurrentMemberState] = useState<MemberSession | null>(() => {
+    try {
+      const raw = localStorage.getItem(MEMBER_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as MemberSession) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const setCurrentMember = (m: MemberSession | null) => {
+    setCurrentMemberState(m);
+    if (m) {
+      localStorage.setItem(MEMBER_STORAGE_KEY, JSON.stringify(m));
+    } else {
+      localStorage.removeItem(MEMBER_STORAGE_KEY);
+    }
+  };
+
+  const refreshMember = async () => {
+    if (!currentMember?.id) return;
+    const latest = await authService.refreshMemberStatus(currentMember.id);
+    if (latest) setCurrentMember(latest);
+  };
+
+  const signOutMember = () => {
+    setCurrentMember(null);
+  };
 
   const refreshAuth = async () => {
     if (!supabase) {
@@ -87,6 +120,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         authLoading,
         refreshAuth,
         signOut,
+        currentMember,
+        setCurrentMember,
+        refreshMember,
+        signOutMember,
       }}
     >
       {children}

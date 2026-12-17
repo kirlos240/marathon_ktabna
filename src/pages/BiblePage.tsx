@@ -50,6 +50,8 @@ export const BiblePage: React.FC = () => {
     note: '',
   });
   const [readingDone, setReadingDone] = useState(false);
+  const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
+  const [copiedMsg, setCopiedMsg] = useState(false);
 
   useEffect(() => {
     void supabase?.auth.getUser().then(({ data }) => {
@@ -385,6 +387,43 @@ export const BiblePage: React.FC = () => {
             </div>
           ))}
         </section>
+      )}
+
+      {selectedVerses.length > 0 && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-2xl rounded-2xl bg-[#5C162E] text-white px-4 py-3 shadow-2xl border border-[#D4AF37] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-black text-[#FAE084]">
+            {lang === 'ar' ? `تم تحديد ${selectedVerses.length} آيات` : `${selectedVerses.length} verses selected`}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const nums = [...selectedVerses].sort((a, b) => a - b);
+                const rangeStr = nums.length === 1 ? `${nums[0]}` : `${nums[0]}–${nums[nums.length - 1]}`;
+                const combined = nums
+                  .map((n) => {
+                    const v = verses.find((x) => x.verseNumber === n);
+                    return v ? `(${n}) ${lang === 'ar' ? v.textAr : v.textEn}` : '';
+                  })
+                  .filter(Boolean)
+                  .join(' ');
+                void navigator.clipboard.writeText(`${combined}\n— ${refLabel}: ${rangeStr}`);
+                setCopiedMsg(true);
+                setTimeout(() => setCopiedMsg(false), 2000);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-[#D4AF37] text-[#2D1B15] font-black"
+            >
+              {copiedMsg ? (lang === 'ar' ? 'تم النسخ ✓' : 'Copied ✓') : (lang === 'ar' ? 'نسخ بالشاهد' : 'Copy w/ Ref')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedVerses([])}
+              className="px-3 py-1.5 rounded-xl bg-white/15 font-bold"
+            >
+              {lang === 'ar' ? 'إلغاء التحديد' : 'Clear'}
+            </button>
+          </div>
+        </div>
       )}
 
       {shareVerse && (

@@ -43,6 +43,8 @@ export const AdminPage: React.FC = () => {
 
   // Members & Teams & Points
   const [members, setMembers] = useState<any[]>([]);
+  const [memberCodes, setMemberCodes] = useState<Record<string, string>>({});
+  const [memberFilter, setMemberFilter] = useState<'all' | 'pending'>('all');
   const [teams, setTeams] = useState<any[]>([]);
   const [newTeamNameAr, setNewTeamNameAr] = useState('');
   const [newTeamNameEn, setNewTeamNameEn] = useState('');
@@ -104,7 +106,7 @@ export const AdminPage: React.FC = () => {
   const loadAll = async () => {
     if (!supabase || !isAdmin) return;
     try {
-      const [an, logs, profs, tms, sess, evs, rws, rds, stg, bks, asg] = await Promise.all([
+      const [an, logs, profs, tms, sess, evs, rws, rds, stg, bks, asg, codesRes] = await Promise.all([
         phase5Service.getAdminAnalytics(),
         supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(15),
         supabase.from('profiles').select('*, user_roles(role)').order('created_at', { ascending: false }).limit(50),
@@ -116,7 +118,13 @@ export const AdminPage: React.FC = () => {
         supabase.from('app_settings').select('*').eq('id', 'default').maybeSingle(),
         bibleService.getBooks(),
         bibleService.getAssignedReading(),
+        supabase.rpc('admin_get_member_codes'),
       ]);
+      const codeMap: Record<string, string> = {};
+      for (const row of (codesRes.data || []) as any[]) {
+        codeMap[row.member_id] = row.access_code;
+      }
+      setMemberCodes(codeMap);
       setBibleBooks(bks);
       if (asg.bookId) {
         setAssignedBookId(asg.bookId);
@@ -266,28 +274,103 @@ export const AdminPage: React.FC = () => {
       {tab === 'members' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="rounded-2xl bg-white/90 dark:bg-white/5 border border-[#D4AF37]/25 p-5 space-y-4">
-            <h2 className="font-bold text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إدارة الأعضاء والصلاحيات' : 'Members & Roles'}</h2>
-            <div className="space-y-2 max-h-96 overflow-y-auto">
-              {members.map((m) => (
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-bold text-[#5C162E] dark:text-[#D4AF37]">{isAr ? 'إدارة الأعضاء والموافقات' : 'Members & Approvals'}</h2>
+              <div className="flex gap-1.5 text-[11px] font-bold">
+                <button type="button" onClick={() => setMemberFilter('all')} className={`px-2.5 py-1 rounded-lg ${memberFilter === 'all' ? 'bg-[#5C162E] text-white' : 'bg-black/5 dark:bg-white/10'}`}>
+                  {isAr ? `الكل (${members.length})` : `All (${members.length})`}
+                </button>
+                <button type="button" onClick={() => setMemberFilter('pending')} className={`px-2.5 py-1 rounded-lg ${memberFilter === 'pending' ? 'bg-amber-600 text-white' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}`}>
+                  {isAr ? `المعلقة (${members.filter((x) => x.approval_status === 'pending').length})` : `Pending (${members.filter((x) => x.approval_status === 'pending').length})`}
+                </button>
+              </div>
+            </div>
+            <div className="space-y-2 max-h-[28rem] overflow-y-auto">
+              {members
+                .filter((m) => memberFilter === 'all' || m.approval_status === 'pending')
+                .map((m) => (
                 <div key={m.id} className="p-3 rounded-xl bg-[#FAF6F0] dark:bg-black/20 flex items-center justify-between gap-2 text-xs">
-                  <div>
-                    <p className="font-bold">{m.full_name || m.email}</p>
-                    <p className="text-[11px] opacity-70">{m.email}</p>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {m.avatar_url && (
+                      <img src={m.avatar_url} alt={m.full_name} className="w-10 h-10 rounded-full object-cover border border-[#D4AF37] shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-bold truncate">{m.full_name || m.email}</p>
+                      <p className="text-[11px] opacity-70 truncate">
+                        {m.phone || m.email} · <span className="font-bold">{m.approval_status || 'approved'}</span>
+                        {memberCodes[m.id] && (
+                          <span className="ms-2 px-1.5 py-0.5 rounded bg-[#5C162E]/10 dark:bg-[#D4AF37]/20 text-[#5C162E] dark:text-[#FAE084] font-mono font-bold">
+                            {memberCodes[m.id]}
+                          </span>
+                        )}
+                      </p>
+                    </div>
                   </div>
-                  <select
-                    value={m.user_roles?.[0]?.role || 'member'}
-                    onChange={async (e) => {
-                      const role = e.target.value as AppRole;
-                      await supabase?.from('user_roles').upsert({ user_id: m.id, role });
-                      notify(isAr ? 'تم تحديث الصلاحية' : 'Role updated');
-                      await loadAll();
-                    }}
-                    className="px-2 py-1 rounded-lg border border-[#D4AF37]/30 bg-white dark:bg-black/40 font-bold"
-                  >
-                    <option value="member">member</option>
-                    <option value="admin">admin</option>
-                    <option value="super_admin">super_admin</option>
-                  </select>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {memberCodes[m.id] && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(memberCodes[m.id]);
+                          notify(isAr ? 'تم نسخ الكود' : 'Code copied');
+                        }}
+                        className="px-2 py-1 rounded-lg bg-[#D4AF37]/20 text-[#5C162E] dark:text-[#FAE084] font-bold text-[11px]"
+                      >
+                        {isAr ? 'نسخ' : 'Copy'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await supabase?.rpc('admin_reset_member_credentials', { p_member_id: m.id, p_new_password: '' });
+                        notify(isAr ? 'تم توليد كود جديد' : 'New code generated');
+                        await loadAll();
+                      }}
+                      className="px-2 py-1 rounded-lg bg-black/10 dark:bg-white/10 font-bold text-[11px]"
+                    >
+                      {isAr ? 'كود جديد' : 'Reset'}
+                    </button>
+                    {m.approval_status !== 'approved' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await supabase?.from('profiles').update({ approval_status: 'approved' }).eq('id', m.id);
+                          notify(isAr ? 'تمت الموافقة على العضو' : 'Member approved');
+                          await loadAll();
+                        }}
+                        className="px-2 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[11px]"
+                      >
+                        {isAr ? 'موافقة' : 'Approve'}
+                      </button>
+                    )}
+                    {m.approval_status !== 'rejected' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await supabase?.from('profiles').update({ approval_status: 'rejected' }).eq('id', m.id);
+                          notify(isAr ? 'تم رفض العضو' : 'Member rejected');
+                          await loadAll();
+                        }}
+                        className="px-2 py-1 rounded-lg bg-rose-600 text-white font-bold text-[11px]"
+                      >
+                        {isAr ? 'رفض' : 'Reject'}
+                      </button>
+                    )}
+                    <select
+                      value={m.user_roles?.[0]?.role || 'member'}
+                      onChange={async (e) => {
+                        const role = e.target.value as AppRole;
+                        await supabase?.from('user_roles').upsert({ user_id: m.id, role });
+                        notify(isAr ? 'تم تحديث الصلاحية' : 'Role updated');
+                        await loadAll();
+                      }}
+                      className="px-2 py-1 rounded-lg border border-[#D4AF37]/30 bg-white dark:bg-black/40 font-bold"
+                    >
+                      <option value="member">member</option>
+                      <option value="admin">admin</option>
+                      <option value="super_admin">super_admin</option>
+                    </select>
+                  </div>
                 </div>
               ))}
             </div>

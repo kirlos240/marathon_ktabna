@@ -1,6 +1,16 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
+import { compressAvatarToWebP } from '../utils/imageCompressor';
 
 export type AppRole = 'member' | 'admin' | 'super_admin';
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+
+export interface MemberSession {
+  id: string;
+  phone: string;
+  fullName: string;
+  avatarUrl: string;
+  approvalStatus: ApprovalStatus;
+}
 
 export interface AuthProfile {
   id: string;
@@ -95,5 +105,88 @@ export const authService = {
   async signOut(): Promise<void> {
     if (!isSupabaseConfigured || !supabase) return;
     await supabase.auth.signOut();
+  },
+
+  normalizePhone(phone: string): string {
+    return phone.replace(/[^0-9+]/g, '').trim();
+  },
+
+  async uploadMemberAvatar(memberKey: string, file: File): Promise<string> {
+    if (!isSupabaseConfigured || !supabase) throw new Error('Supabase not configured');
+    const webpBlob = await compressAvatarToWebP(file, 400, 0.8);
+    const safeKey = memberKey.replace(/[^a-zA-Z0-9_-]/g, '') || `m-${Date.now()}`;
+    const path = `${safeKey}/avatar.webp`;
+    const { error } = await supabase.storage.from('avatars').upload(path, webpBlob, {
+      contentType: 'image/webp',
+      upsert: true,
+    });
+    if (error) throw error;
+    const { data } = supabase.storage.from('avatars').getPublicUrl(path);
+    return `${data.publicUrl}?t=${Date.now()}`;
+  },
+
+  async loginOrRegisterMember(
+    phone: string,
+    fullName: string,
+    avatarFile?: File | null,
+    password = ''
+  ): Promise<MemberSession> {
+    if (!isSupabaseConfigured || !supabase) throw new Error('Supabase not configured');
+    const cleanPhone = this.normalizePhone(phone);
+    if (!cleanPhone) throw new Error('رقم التليفون مطلوب');
+
+    let avatarUrl = '';
+    if (avatarFile) {
+      avatarUrl = await this.uploadMemberAvatar(cleanPhone, avatarFile);
+    }
+
+    const { data, error } = await supabase.rpc('login_or_register_member', {
+      p_phone: cleanPhone,
+      p_full_name: fullName.trim(),
+      p_avatar_url: avatarUrl,
+      p_password: password.trim(),
+    });
+    if (error) throw error;
+
+    return {
+      id: data.id,
+      phone: data.phone,
+      fullName: data.full_name,
+      avatarUrl: data.avatar_url || '',
+      approvalStatus: (data.approval_status || 'pending') as ApprovalStatus,
+    };
+  },
+
+  async loginMemberByCode(code: string, password: string): Promise<MemberSession> {
+    if (!isSupabaseConfigured || !supabase) throw new Error('Supabase not configured');
+    const { data, error } = await supabase.rpc('login_member_by_code', {
+      p_code: code.trim(),
+      p_password: password,
+    });
+    if (error) throw error;
+    return {
+      id: data.id,
+      phone: data.phone || '',
+      fullName: data.full_name,
+      avatarUrl: data.avatar_url || '',
+      approvalStatus: (data.approval_status || 'pending') as ApprovalStatus,
+    };
+  },
+
+  async refreshMemberStatus(memberId: string): Promise<MemberSession | null> {
+    if (!isSupabaseConfigured || !supabase || !memberId) return null;
+    const { data } = await supabase
+      .from('profiles')
+      .select('id, phone, full_name, avatar_url, approval_status')
+      .eq('id', memberId)
+      .maybeSingle();
+    if (!data) return null;
+    return {
+      id: data.id,
+      phone: data.phone || '',
+      fullName: data.full_name || '',
+      avatarUrl: data.avatar_url || '',
+      approvalStatus: (data.approval_status || 'pending') as ApprovalStatus,
+    };
   },
 };
